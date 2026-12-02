@@ -1,0 +1,855 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using ClaudePet.Input;
+using ClaudePet.Interop;
+using ClaudePet.Net;
+using ClaudePet.Sprites;
+
+namespace ClaudePet.Windows;
+
+/// <summary>Die eigene Krabbe: läuft herum, lässt sich streicheln, reagiert aufs Tippen, kann hochgehoben werden.</summary>
+public sealed class LocalPetWindow : PetWindow
+{
+    private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing }
+
+    // Rundgang beim ersten Start: die Krabbe sagt, was man mit ihr machen kann, und wartet jeweils, bis man es probiert hat.
+    private enum Tour { Off, Stroke, Lift, Typing, Menu }
+
+    private const double WalkSpeed = 45;      // DIP pro Sekunde
+    private const double Gravity = 3000;      // DIP pro s²
+    private const double SleepAfter = 60;     // Sekunden ohne Interaktion
+    private const double PetStrokeDistance = 80;
+    private const double DodgeSpeed = 220;    // DIP pro Sekunde: flinkes Trippeln statt Spazieren
+
+    private readonly AppSettings _settings;
+    private readonly LobbySession _session;
+    private readonly KeyboardHook _keys = new();
+    private LobbyWindow? _lobbyWindow;
+    private HelpWindow? _helpWindow;
+    private System.Windows.Threading.DispatcherTimer? _hideTimer;
+    private readonly TrayIcon _tray;
+
+    private Tour _tour = Tour.Off;
+    private double _tourAt;     // ab hier darf der nächste Hinweis kommen
+    private int _tourShown;     // wie oft der aktuelle Hinweis schon da war
+    private bool _tourStepDone = true; // der vorige Hinweis wurde ausprobiert, nicht nur übersprungen
+    private bool _hideNoticeShown;
+
+    /// <summary>Ruhig-Modus: eingestellt oder von Windows verlangt (Animationen aus).</summary>
+    private bool Calm => _settings.Calm || !SystemParameters.ClientAreaAnimation;
+    private bool _lateAsk; // die Tipp-Frage wird nachgeholt, ohne den restlichen Rundgang
+    private double _hiddenAt;
+    private bool _typingUndecided;// erster Start: Zustimmung zum Tastatur-Hook steht noch aus
+    private double _counterAt = -100;
+    private long _countShown;      // bis zu welchem Stand der Tipp-Zähler schon angezeigt wurde
+    private bool _reconnectShown;
+
+    private State _state = State.Idle;
+    private double _stateUntil;
+    private double _x, _lift, _vx, _vy, _targetX;
+    private double _lastPoked = -10;
+    private double _throwVx, _throwVy, _lastDragMove; // Wurf: Tempo der Maus beim Loslassen
+    private int _facing = 1;
+    private double _lastTick = Now;
+    private double _lastInteraction = Now;
+    private double _nextBlink = Now + 2, _blinkUntil;
+    private double _lastKey = -10;
+    private bool _armToggle;
+    private long _keyCount;
+    private double _nextFx;
+    private double _nextNetSend;
+    private double _nextAreaCheck;
+
+    // Maus
+    private bool _pressed, _dragging;
+    private Point _pressPoint, _grabOffset, _lastMouse;
+    private double _strokeDist, _lastStroke;
+    private bool _dodging;
+
+    public LocalPetWindow(AppSettings settings, LobbySession session) : base(settings.Color, settings.Scale)
+    {
+        _settings = settings;
+        _session = session;
+        Title = "Claude Pet";
+
+        // Wohnt dort, wo sie zuletzt war; ist der Monitor weg, auf dem Hauptmonitor.
+        SetMonitor(Native.MonitorByName(settings.Monitor) ?? Native.Primary());
+        _session.SetMonitor(Monitor);
+        MonitorChanged += () => _session.SetMonitor(Monitor); // Gast-Krabben wohnen bei ihr
+        var wa = Area;
+        _x = Math.Clamp(settings.MonitorX, 0, 1) * Math.Max(0, wa.Width - CrabWidth);
+        _stateUntil = Now + 2;
+
+        Crab.MouseLeftButtonDown += OnMouseDown;
+        Crab.MouseLeftButtonUp += OnMouseUp;
+        Crab.MouseMove += OnMouseMove;
+        Crab.LostMouseCapture += (_, _) => { if (_dragging) DropCrab(); };
+        Crab.ContextMenu = new ContextMenu();
+        PixelTheme.Apply(Crab.ContextMenu); // eckig mit Tintenrand wie Blase und Fenster, nicht die Windows-Vorlage
+        Crab.ContextMenuOpening += (_, _) =>
+        {
+            // Wer das Menü findet, erkundet allein weiter: Streicheln, Menü und Hochheben sind erledigt. Die Tipp-Frage bleibt, sonst kommt sie erst beim nächsten Start.
+            if (_tour is Tour.Stroke or Tour.Menu or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
+            else if (_tour != Tour.Off) EndTour();
+            Interact(); // wer mit ihr redet, schläft nicht gleich ein; weckt sie auch
+            HideBubbleUnlessAsking(); // der Menü-Hinweis stünde sonst halb unter dem Menü
+            MarkHelpSeen();
+            BuildMenu(Crab.ContextMenu);
+        };
+        if (!settings.HelpSeen) AddHelpBadge();
+
+        _keys.KeyPressed += OnKey;
+        // Beim ersten Start hängt der Tastatur-Hook erst, wenn die Person im Rundgang zugestimmt hat.
+        _typingUndecided = !settings.Welcomed;
+        // Solange die Frage offen ist, hängt kein Hook: Menü, Hilfe und Lobby zeigen "aus", ein Ja im Menü ist ein echter Klick.
+        if (_typingUndecided) settings.ShowTyping = false;
+        if (settings.ShowTyping) _keys.Start();
+        _session.PettedBy += name =>
+        {
+            Pet();
+            ShowBubble($"{name} streichelt dich!", 3);
+        };
+        _session.PlacedBy += (name, x, y) =>
+        {
+            // Wer sie gerade selbst hält oder ihr Menü offen hat, behält sie; eine offene Frage wandert nicht unter der Maus weg.
+            if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen) return;
+            var wa = Area;
+            _x = wa.Left + x * Math.Max(0, wa.Width - CrabWidth);
+            _lift = y * wa.Height;
+            _dodging = false;
+            Interact();
+            DropCrab(); // fällt von dort, wo sie abgesetzt wurde
+            ShowBubble($"{name} hat mich umgesetzt!", 3);
+        };
+        _session.PokedBy += name =>
+        {
+            // Dieselben Ausnahmen wie beim Umsetzen, dazu eine Pause: Zwicken soll necken, nicht den Bildschirm zuspammen.
+            if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || Now - _lastPoked < 1.5) return;
+            _lastPoked = Now;
+            Interact();
+            _dodging = false;
+            _vx = 0;
+            if (!Calm) // Ruhig: kein Hüpfer, den jemand anders auslöst, nur die Blase
+            {
+                _vy = -Math.Min(700, 900 * PxDip / 5); // kleiner Hüpfer, bei kleiner Krabbe kleiner
+                Enter(State.Falling, double.MaxValue);
+            }
+            string[] says = { "Au!", "Hey!", "Lass das!", "Aua, {0}!", "Na warte, {0}!", "Das kitzelt!" };
+            ShowBubble(string.Format(says[Rnd.Next(says.Length)], name), 2.5);
+        };
+        _session.Said += text => ShowBubble(text, 5);
+        _session.Emoted += PlayEmote;
+        _session.Error += msg =>
+        {
+            // Ist das Lobby-Fenster offen, steht der Fehler dort neben dem Feld, das man ändern muss.
+            if (_lobbyWindow is { IsLoaded: true }) return;
+            ShowBubble(msg, 6, BubbleLevel.Important);
+        };
+        _session.Changed += OnSessionChanged;
+
+        // Dasselbe Menü wie beim Rechtsklick; Doppelklick holt die versteckte Krabbe zurück, sonst öffnet er die Hilfe.
+        _tray = new TrayIcon(BuildMenuModel, () => { if (!IsVisible) ToggleHidden(); else OpenHelp(); });
+        if (!settings.Welcomed) StartTour(delay: 4);
+        else if (settings.TypingOpen)
+        {
+            // Der Rundgang wurde übersprungen, bevor die Tipp-Frage kam: einmal in Ruhe nachfragen, danach nie wieder von allein.
+            _lateAsk = true;
+            _typingUndecided = true;
+            _tour = Tour.Typing;
+            _tourAt = Now + 20;
+            settings.TypingOpen = false;
+            settings.Save();
+        }
+
+        OnTick(OnFrame);
+        Closed += (_, _) =>
+        {
+            _keys.Dispose();
+            _tray.Dispose();
+        };
+        PlaceCrab(_x, 0);
+    }
+
+    // ---------- Wegweiser ----------
+
+    private static double BadgeSize => PixelType.Scaled(24);
+    private Button? _helpBadge;
+
+    /// <summary>
+    /// Die Gesten und das Menü hat kein Zeichen an der Krabbe: wer die Blasen des Rundgangs verpasst, fände sie nur durch Zufall.
+    /// Bis das Menü oder "So geht's" einmal offen war, trägt die Krabbe deshalb ein "?" auf dem Rücken, rechts.
+    /// Es sitzt innerhalb ihrer Breite (am Bildschirmrand nie abgeschnitten), endet links der erhobenen rechten Schere
+    /// und weicht jeder Blase, die denselben Platz brauchte.
+    /// </summary>
+    private void AddHelpBadge()
+    {
+        EnsureTheme();
+        var badge = new Button
+        {
+            Content = "?", Width = BadgeSize, Height = BadgeSize, Padding = new Thickness(0), Background = Palette.CreamBrush, // Creme wie Blase und Fenster, nicht reinweiß
+            FontSize = PixelType.Body, FontWeight = FontWeights.Bold, ToolTip = "So geht's",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(badge, "So geht's öffnen");
+        badge.Click += (_, _) => OpenHelp();
+        _helpBadge = badge;
+        Root.Children.Add(badge);
+        PositionHelpBadge();
+    }
+
+    private void PositionHelpBadge()
+    {
+        if (_helpBadge == null) return;
+        double crabLeft = CrabCenterInWindow - CrabWidth / 2;
+        const int RaisedClawCol = 17; // erste Spalte der erhobenen rechten Schere (mit Kontur)
+        Canvas.SetLeft(_helpBadge, Math.Max(crabLeft, crabLeft + RaisedClawCol * PxDip - BadgeSize));
+        Canvas.SetTop(_helpBadge, Height - CrabHeight + BodyTopRow * PxDip - BadgeSize);
+    }
+
+    /// <summary>Läuft bei jeder Größenänderung und wenn die Krabbe am Rand im Fenster zur Seite rückt (im Basis-Konstruktor ist _helpBadge noch leer).</summary>
+    protected override void LayoutOverlays()
+    {
+        base.LayoutOverlays();
+        PositionHelpBadge();
+    }
+
+    private void MarkHelpSeen()
+    {
+        if (_helpBadge == null) return;
+        Root.Children.Remove(_helpBadge);
+        _helpBadge = null;
+        _settings.HelpSeen = true;
+        _settings.Save();
+    }
+
+    // ---------- Hauptschleife ----------
+
+    private void OnFrame()
+    {
+        double now = Now;
+        double dt = Math.Clamp(now - _lastTick, 0, 0.1);
+        _lastTick = now;
+
+        // Sekündlich prüfen, ob der Monitor noch da ist (abgesteckt, Auflösung oder Taskleiste geändert).
+        if (_state != State.Held && now > _nextAreaCheck)
+        {
+            _nextAreaCheck = now + 1;
+            FollowMonitorAt(new Point(_x + CrabWidth / 2, Area.Bottom - _lift - CrabHeight / 2));
+        }
+
+        var wa = Area;
+        double minX = wa.Left, maxX = wa.Right - CrabWidth;
+
+        DodgeRestingCursor(now, minX, maxX);
+
+        switch (_state)
+        {
+            case State.Idle:
+                // Nicht einschlafen, solange sie etwas fragt oder der Rundgang läuft: schlafend stellt sie keine Frage und zeigt den Ausweg nicht.
+                if (now - _lastInteraction > SleepAfter && _tour == Tour.Off && !BubbleHoldsPet && !(_lobbyWindow?.IsActive ?? false) && !(_helpWindow?.IsActive ?? false))
+                    Enter(State.Sleep, double.MaxValue);
+                else if (now > _stateUntil)
+                {
+                    if (_settings.Walking && !Calm && !BubbleHoldsPet && Rnd.NextDouble() < 0.7)
+                    {
+                        _targetX = minX + Rnd.NextDouble() * (maxX - minX);
+                        if (Math.Abs(_targetX - _x) < 80) _targetX = Math.Clamp(_x + (Rnd.Next(2) == 0 ? -160 : 160), minX, maxX);
+                        Enter(State.Walk, double.MaxValue);
+                    }
+                    else _stateUntil = now + 3 + Rnd.NextDouble() * 5;
+                }
+                break;
+
+            case State.Walk:
+                // Steht eine Frage oder ein Hinweis in der Blase, bleibt die Krabbe stehen: Knöpfe und Text wandern sonst mit.
+                // Platzmachen gilt auch bei "Herumlaufen" aus: sie geht dann nur aus dem Weg, nicht spazieren.
+                if ((!_settings.Walking && !_dodging) || Calm || BubbleHoldsPet) { _dodging = false; Enter(State.Idle, now + 3); break; }
+                double diff = _targetX - _x;
+                _facing = Math.Sign(diff) == 0 ? _facing : Math.Sign(diff);
+                double step = (_dodging ? DodgeSpeed : WalkSpeed) * dt;
+                if (Math.Abs(diff) <= step) { _x = _targetX; _dodging = false; Enter(State.Idle, now + 3 + Rnd.NextDouble() * 6); }
+                else _x += _facing * step;
+                break;
+
+            case State.Petted:
+                if (now > _nextFx) { SpawnHeart(); _nextFx = now + 0.28; }
+                if (now > _stateUntil) Enter(State.Idle, now + 2 + Rnd.NextDouble() * 3);
+                break;
+
+            case State.Sleep:
+                if (now > _nextFx) { SpawnZ(); _nextFx = now + 1.5; }
+                break;
+
+            case State.Held:
+                break; // Position kommt aus OnMouseMove
+
+            case State.Falling:
+                _vy += Gravity * dt;
+                _lift -= _vy * dt;
+                _x += _vx * dt;
+                // Geworfen: prallt von den Bildschirmrändern ab und hüpft beim Aufschlag noch einmal.
+                if ((_x < minX && _vx < 0) || (_x > maxX && _vx > 0)) { _vx = -_vx * 0.6; _facing = Math.Sign(_vx); }
+                if (_lift > wa.Height - CrabHeight && _vy < 0) _vy = 0; // an der Decke
+                if (_lift <= 0)
+                {
+                    _lift = 0;
+                    if (_vy > 900 && !Calm) { _vy = -_vy * 0.35; _vx *= 0.6; break; }
+                    _vy = 0; _vx = 0;
+                    Enter(State.Landing, now + 0.18);
+                }
+                break;
+
+            case State.Landing:
+                if (now > _stateUntil) Enter(State.Idle, now + 2);
+                break;
+        }
+
+        _x = Math.Clamp(_x, minX, Math.Max(minX, maxX));
+        _lift = Math.Clamp(_lift, 0, wa.Height - CrabHeight);
+
+        UpdateTour(now);
+        UpdateCounter(now);
+        if (_helpBadge != null)
+        {
+            var want = BubbleBusy ? Visibility.Hidden : Visibility.Visible;
+            if (_helpBadge.Visibility != want) _helpBadge.Visibility = want;
+        }
+
+        var basePose = ComputePose(now);
+        var pose = WithTyping(basePose, now);
+        ShowPose(pose);
+        PlaceCrab(_x, _lift);
+        UpdateEffects(dt);
+
+        if (_session.InLobby && now > _nextNetSend)
+        {
+            _nextNetSend = now + 0.1;
+            double xNorm = maxX > minX ? (_x - minX) / (maxX - minX) : 0;
+            // Ohne Freigabe geht nur die Pose ohne Tipp-Scheren ins Netz: Freunde sehen nicht, wann man tippt.
+            var sent = _settings.ShareTyping ? pose : basePose;
+            _session.SendState(xNorm, _lift / wa.Height, _facing, sent.Encode(), AnimName);
+        }
+    }
+
+    private string AnimName => _state switch
+    {
+        State.Petted => "petted",
+        State.Sleep => "sleep",
+        State.Walk => "walk",
+        State.Held => "held",
+        State.Falling => "fall",
+        _ => "idle",
+    };
+
+    private CrabPose ComputePose(double now)
+    {
+        var p = new CrabPose();
+        switch (_state)
+        {
+            case State.Idle:
+                p = p with { Bob = Calm ? 0 : (int)(now * 1.6) % 2 };
+                break;
+            case State.Walk:
+                p = p with { Legs = (int)(now * 8) % 2 + 1, Look = _facing, Bob = (int)(now * 4) % 2 }; // wippt beim Gehen
+                break;
+            case State.Petted:
+                int beat = (int)(now * 5) % 2;
+                p = p with { Eyes = Eyes.Happy, Cheeks = true, Bob = beat, Arms = beat == 0 ? Arms.Up : Arms.Down };
+                break;
+            case State.Sleep:
+                p = p with { Eyes = Eyes.Sleep, Cheeks = true, Bob = Calm ? 0 : (int)(now * 0.7) % 2 };
+                break;
+            case State.Held:
+                p = p with { Legs = (int)(now * 12) % 2 + 1, Arms = Arms.Up };
+                break;
+            case State.Falling:
+                p = p with { Arms = Arms.Up };
+                break;
+            case State.Landing:
+                p = p with { Squash = true, Eyes = Eyes.Closed };
+                break;
+        }
+
+        // Blinzeln
+        if (now > _nextBlink)
+        {
+            _blinkUntil = now + 0.14;
+            _nextBlink = now + 2.5 + Rnd.NextDouble() * 4;
+        }
+        if (now < _blinkUntil && _state is State.Idle or State.Walk)
+            p = p with { Eyes = Eyes.Closed };
+
+        return p;
+    }
+
+    /// <summary>Tippen: Scheren abwechselnd hoch (wie Bongo Cat). Nur für die eigene Anzeige, siehe <see cref="AppSettings.ShareTyping"/>.</summary>
+    private CrabPose WithTyping(CrabPose p, double now)
+    {
+        bool typing = now - _lastKey < 0.18;
+        if (typing && _state is State.Idle or State.Walk or State.Petted)
+            p = p with { Arms = _armToggle ? Arms.LeftUp : Arms.RightUp };
+        return p;
+    }
+
+    private void Enter(State s, double until)
+    {
+        _state = s;
+        _stateUntil = until;
+        _nextFx = 0;
+    }
+
+    private void Interact()
+    {
+        _lastInteraction = Now;
+        if (_state == State.Sleep) Enter(State.Idle, Now + 2);
+    }
+
+    // ---------- Rundgang ----------
+
+    private void StartTour(double delay)
+    {
+        Interact(); // "Rundgang nochmal" aus der Hilfe: eine schlafende Krabbe wacht dafür auf
+        _tour = Tour.Stroke;
+        _tourShown = 0;
+        _tourAt = Now + delay;
+    }
+
+    private string TourText(Tour t) => t switch
+    {
+        Tour.Stroke => "Hallo! Streichle mich: Maus hin und her.",
+        // Gelobt wird nur, was wirklich passiert ist: ging es weiter, weil niemand gestreichelt hat, ohne "Schön!".
+        Tour.Lift => _tourStepDone ? "Schön! Zieh mich hoch und lass los." : "Noch was: Zieh mich hoch und lass los.",
+        Tour.Typing => "Ich zähle, wie oft du tippst. Nie, was.",
+        Tour.Menu => "Rechtsklick öffnet mein Menü: Lobby, Verstecken und mehr. Versteckt? Ich wohne auch im Symbol neben der Uhr.",
+        _ => "",
+    };
+
+    /// <summary>Weiter zum nächsten Hinweis, nach delay Sekunden (Zeit für die Reaktion, z. B. Herzchen).</summary>
+    /// <param name="done">false, wenn der Hinweis ohne Reaktion übersprungen wurde.</param>
+    private void NextTourStep(double delay, bool done = true)
+    {
+        _tourStepDone = done;
+        _tour = _tour switch
+        {
+            // Das Menü kommt gleich nach dem ersten Streicheln: es ist der Ausweg (Verstecken, Beenden) und stand als Letztes erst nach gut einer Minute.
+            Tour.Stroke => Tour.Menu,
+            Tour.Menu => Tour.Lift,
+            Tour.Lift => Tour.Typing,
+            _ => Tour.Off,
+        };
+        _tourShown = 0;
+        _tourAt = Now + delay;
+        if (_tour == Tour.Off) EndTour();
+    }
+
+    private void EndTour()
+    {
+        Interact(); // die Schlafuhr beginnt neu: der letzte Hinweis (Menü, Symbol neben der Uhr) soll nicht vor einer schlafenden Krabbe stehen
+        _tour = Tour.Off;
+        if (_typingUndecided)
+        {
+            // nie gefragt oder abgebrochen: im Zweifel bleibt der Hook aus, die Frage kommt beim nächsten Start einmal wieder
+            HideBubble();
+            SetTyping(false);
+            _settings.TypingOpen = !_lateAsk;
+            _settings.Save();
+        }
+        if (_settings.Welcomed) return;
+        _settings.Welcomed = true;
+        _settings.Save();
+    }
+
+    private void UpdateTour(double now)
+    {
+        if (_tour == Tour.Off || now < _tourAt || !IsVisible || Crab.ContextMenu.IsOpen) return; // versteckt oder Menü offen: kein Hinweis ins Leere
+        // Nicht dazwischenreden, wenn die Krabbe schläft, gehalten wird oder fällt.
+        if (_state is not (State.Idle or State.Walk)) { _tourAt = now + 3; return; }
+
+        if (_tour == Tour.Typing && !_typingUndecided && !_settings.ShowTyping) { NextTourStep(0); return; } // nichts zu zeigen, wenn aus
+        if (_tour == Tour.Typing && _typingUndecided)
+        {
+            // Der Hook hängt erst nach einem Ja. Ohne Antwort (45 s) oder bei Rechtsklick bleibt er aus.
+            ShowChoice("Soll ich mitzählen, wie oft du tippst? Welche Taste, merke ich mir nie.", "Ja", "Nein danke", answer =>
+            {
+                Interact();
+                // Keine Antwort (Zeit um): der Hook bleibt aus, aber entschieden ist nichts; EndTour fragt beim nächsten Start nochmal.
+                if (answer is bool yes) SetTyping(yes);
+                ContinueAfterTypingQuestion();
+            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Tippen, Auf Tippen reagieren.");
+            _tourAt = double.MaxValue; // auf die Antwort warten
+            return;
+        }
+        if (_tour == Tour.Menu)
+        {
+            // Der wichtigste Hinweis (Menü, Verstecken, Tray) bleibt länger stehen als die Gesten: er ist der Ausweg. Danach geht es mit den Gesten weiter.
+            ShowBubble(TourText(_tour), 14, BubbleLevel.Important);
+            NextTourStep(16, done: false);
+            return;
+        }
+        // Zwei Hinweise ohne Reaktion: die Person will diese Geste gerade nicht, also weiter.
+        if (_tourShown >= 2) { NextTourStep(1, done: false); return; }
+
+        ShowBubble(TourText(_tour), 7, BubbleLevel.Important);
+        _tourShown++;
+        _tourAt = now + 12;
+    }
+
+    private void ContinueAfterTypingQuestion()
+    {
+        if (_tour != Tour.Typing) return;
+        if (_lateAsk) EndTour(); else NextTourStep(1.5);
+    }
+
+    private void Pet()
+    {
+        Interact();
+        LastPet = Now;
+        if (_tour == Tour.Stroke) NextTourStep(2.5);
+        if (_state is State.Held or State.Falling) return;
+        if (_state != State.Petted) Enter(State.Petted, Now + 1.6);
+        else _stateUntil = Now + 1.6;
+    }
+
+    private void OnKey()
+    {
+        _keyCount++;
+        _lastKey = Now;
+        _armToggle = !_armToggle;
+        Interact();
+        if (_tour == Tour.Typing) NextTourStep(3.5); // die Scheren zeigen selbst, was gemeint war
+        // Der Zähler erscheint erst nach einer Tipp-Pause (siehe OnFrame), nur Meilensteine melden sich sofort.
+        if (_keyCount % 1000 == 0) ShowBubble($"{_keyCount:N0} Tasten – fleißig!", 4);
+    }
+
+    /// <summary>Zähler mit Beschriftung, aber nur in der Pause und nur, wenn die Blase frei ist: er überdeckt nie eine Meldung.</summary>
+    private void UpdateCounter(double now)
+    {
+        // Ruhig: erst nach einer längeren Pause und höchstens alle 20 s, sonst poppt nach jedem Satz eine Zahl auf.
+        if (!_settings.ShowCounter || _keyCount == _countShown || now - _lastKey < 2.5 || now - _counterAt < 20 || BubbleBusy) return;
+        _countShown = _keyCount;
+        _counterAt = now;
+        ShowBubble($"{_keyCount:N0} Tasten", 2.5, BubbleLevel.Ambient);
+    }
+
+    /// <summary>Verbindungsabbruch auch dann sichtbar machen, wenn das Lobby-Fenster zu ist (die Gäste verschwinden sonst grundlos).</summary>
+    private void OnSessionChanged()
+    {
+        if (_session.Reconnecting && !_reconnectShown && _lobbyWindow is not { IsLoaded: true })
+        {
+            _reconnectShown = true;
+            ShowBubble("Verbindung zur Lobby verloren, ich versuche es weiter …", 5, BubbleLevel.Important);
+        }
+        else if (!_session.Reconnecting) _reconnectShown = false;
+    }
+
+    // ---------- Maus ----------
+
+    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _pressed = true;
+        _pressPoint = CursorLocal();
+        Crab.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        // Die Krabbe lebt auf dem Monitor, auf dem man sie loslässt; nachgeschaut wird nur, wenn der Zeiger ihren verlässt.
+        if (_dragging && !Monitor.Work.Contains(Native.CursorPx())) SetMonitor(Native.MonitorAt(Native.CursorPx()));
+        var pos = CursorLocal();
+        var wa = Area;
+
+        if (_pressed)
+        {
+            if (!_dragging && (pos - _pressPoint).Length > 5)
+            {
+                _dragging = true;
+                Interact();
+                if (_tour == Tour.Lift) NextTourStep(3);
+                double crabTop = wa.Bottom - _lift - CrabHeight;
+                _grabOffset = new Point(pos.X - _x, pos.Y - crabTop);
+                Enter(State.Held, double.MaxValue);
+            }
+            if (_dragging)
+            {
+                _x = pos.X - _grabOffset.X;
+                double crabBottom = pos.Y - _grabOffset.Y + CrabHeight;
+                _lift = Math.Clamp(wa.Bottom - crabBottom, 0, Math.Max(0, wa.Height - CrabHeight));
+                _x = Math.Clamp(_x, wa.Left, Math.Max(wa.Left, wa.Right - CrabWidth));
+                // Wurf-Tempo, geglättet über die letzten Bewegungen (DIP/s; y nach unten positiv wie _vy).
+                double t = Now, step = t - _lastDragMove;
+                if (step > 0.001 && step < 0.1)
+                {
+                    _throwVx = 0.5 * _throwVx + 0.5 * (pos.X - _lastMouse.X) / step;
+                    _throwVy = 0.5 * _throwVy + 0.5 * (pos.Y - _lastMouse.Y) / step;
+                }
+                _lastDragMove = t;
+                PlaceCrab(_x, _lift); // sofort, nicht erst beim nächsten Takt: sonst hängt sie der Maus hinterher
+            }
+        }
+        else
+        {
+            // Streicheln: genug Mausbewegung über der Krabbe in kurzer Zeit
+            double now = Now;
+            if (now - _lastStroke > 0.6) _strokeDist = 0;
+            else _strokeDist += (pos - _lastMouse).Length;
+            _lastStroke = now;
+            if (_strokeDist > PetStrokeDistance)
+            {
+                _strokeDist = 0;
+                Pet();
+            }
+        }
+        _lastMouse = pos;
+    }
+
+    private void OnMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        bool wasDragging = _dragging;
+        _pressed = false;
+        _dragging = false;
+        Crab.ReleaseMouseCapture();
+        if (wasDragging) DropCrab(thrown: true);
+        else Pet();
+        e.Handled = true;
+    }
+
+    /// <summary>Ruht der Zeiger auf ihr, trippelt sie zur Seite (im Ruhig-Modus steht sie sofort daneben), statt versteckt werden zu müssen.</summary>
+    private void DodgeRestingCursor(double now, double minX, double maxX)
+    {
+        // Mit offenem Menü ruht der Zeiger auf einem Eintrag, nicht auf der Krabbe: sie darf ihm nicht unter den Händen wegziehen.
+        bool allowed = !_pressed && !_dodging && !Crab.ContextMenu.IsOpen && (_state is State.Idle or State.Walk or State.Sleep);
+        if (DodgeTarget(now, _x, _lift, minX, maxX, allowed) is not double target) return;
+        _targetX = target;
+        Interact();
+        if (Calm) { _x = _targetX; Enter(State.Idle, now + 3); return; }
+        _dodging = true;
+        Enter(State.Walk, double.MaxValue);
+    }
+
+    /// <summary>Monitor und Stelle merken, damit sie nach einem Neustart dort steht.</summary>
+    private void RememberHome()
+    {
+        double room = Area.Width - CrabWidth;
+        _settings.Monitor = Monitor.Name;
+        _settings.MonitorX = room > 0 ? Math.Clamp(_x / room, 0, 1) : 0.5;
+        _settings.Save();
+    }
+
+    /// <param name="thrown">Mit der Maus losgelassen: sie fliegt mit deren Tempo weiter (stand die Maus zuletzt still, fällt sie nur).</param>
+    private void DropCrab(bool thrown = false)
+    {
+        _dragging = false;
+        _pressed = false;
+        bool moving = thrown && !Calm && Now - _lastDragMove < 0.08; // Ruhig: kein Flug, sie fällt nur
+        const double MaxThrow = 2500;
+        _vx = moving ? Math.Clamp(_throwVx, -MaxThrow, MaxThrow) : 0;
+        _vy = moving ? Math.Clamp(_throwVy, -MaxThrow, MaxThrow) : 0;
+        _throwVx = _throwVy = 0;
+        if (Math.Abs(_vx) > 50) _facing = Math.Sign(_vx);
+        RememberHome();
+        if (_lift > 0 || _vy < 0) Enter(State.Falling, double.MaxValue);
+        else Enter(State.Landing, Now + 0.18);
+    }
+
+    // ---------- Rechtsklick-Menü ----------
+
+    /// <summary>
+    /// Das Menü als Daten: Rechtsklick-Menü und Tray-Menü zeigen beide genau das hier.
+    /// Oben, was man jetzt gleich braucht (weg da, Lobby, Hilfe), in der Mitte Einstellungen, unten Beenden allein.
+    /// Ohne Lobby und ohne verpasste Meldung sind es sechs Einträge auf der obersten Ebene.
+    /// </summary>
+    private List<MenuEntry> BuildMenuModel()
+    {
+        var items = new List<MenuEntry>
+        {
+            MenuEntry.Item(IsVisible ? "Verstecken (30 Min.)" : "Krabbe wieder zeigen", ToggleHidden),
+            MenuEntry.Item(_session.InLobby ? $"Lobby ({_session.Code}) …" : "Lobby …", OpenLobbyWindow),
+        };
+        if (_session.InLobby)
+        {
+            items.Insert(1, MenuEntry.Item("Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }));
+            var emotes = EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))).ToList();
+            emotes.Add(MenuEntry.Item("Letzten Satz nachäffen", () => _session.SendMock(), enabled: _session.LastHeard != null));
+            items.Insert(2, MenuEntry.Group("Emote", emotes.ToArray()));
+        }
+
+        // Wer eingeladen hat, will als Nächstes die Einladung verschicken: gleich unter der Lobby.
+        if (_session.InLobby)
+            items.Add(MenuEntry.Item("Einladung kopieren", () =>
+            {
+                try
+                {
+                    Clipboard.SetText(Invite.Format(_session.Code!, _settings.ServerUrl));
+                    if (Invite.IsLocalOnly(_settings.ServerUrl))
+                        ShowBubble("Einladung kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
+                    else ShowBubble("Einladung kopiert!", 2);
+                }
+                catch
+                {
+                    // Die Zwischenablage hält gerade ein anderes Programm: sagen statt "kopiert" vorzutäuschen oder zu schweigen.
+                    ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
+                }
+            }));
+
+        // Ein Weg zum anderen Bildschirm ohne Maus (und wenn die Krabbe hinter einem Vollbildfenster steckt).
+        if (Native.Monitors().Count > 1)
+            items.Insert(1, MenuEntry.Item("Auf den anderen Bildschirm", MoveToNextMonitor));
+
+        items.Add(MenuEntry.Item("So geht's", OpenHelp));
+
+        if (LastBubble != null)
+            items.Add(MenuEntry.Item("Letzte Sprechblase nochmal", () => ShowBubble(LastBubble, 6, BubbleLevel.Important)));
+
+        items.Add(MenuEntry.Separator());
+
+        // Alles zum Tippen an einer Stelle; "Lobby-Freunde" hängt am Hauptschalter, weil ohne Hook nichts zu zeigen ist.
+        items.Add(MenuEntry.Group("Tippen",
+            MenuEntry.Toggle("Auf Tippen reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu),
+            MenuEntry.Toggle("Zähler anzeigen", _settings.ShowCounter, on => { _settings.ShowCounter = on; _settings.Save(); if (!on) HideAmbientBubble(); }, enabled: _settings.ShowTyping),
+            MenuEntry.Toggle("Tippen für Lobby-Freunde sichtbar", _settings.ShareTyping,
+                on => { _settings.ShareTyping = on; _settings.Save(); }, enabled: _settings.ShowTyping),
+            MenuEntry.Item("Zähler zurücksetzen", () => { _keyCount = 0; _countShown = 0; ShowBubble("Ich zähle wieder bei 0", 2); },
+                enabled: _settings.ShowTyping)));
+
+        // Größe steht als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
+        items.Add(MenuEntry.Group("Größe und Bewegung",
+            // Ruhig schließt Herumlaufen ein: solange es gilt, ist der Schalter grau, statt etwas anzuzeigen, das nichts bewirkt.
+            MenuEntry.Heading("Bewegung"),
+            MenuEntry.Toggle("Herumlaufen", _settings.Walking, on => { _settings.Walking = on; _settings.Save(); }, enabled: !Calm),
+            MenuEntry.Toggle("Ruhig (kein Laufen, kein Wippen)", Calm, on => { _settings.Calm = on; _settings.Save(); },
+                enabled: SystemParameters.ClientAreaAnimation),
+            MenuEntry.Separator(),
+            MenuEntry.Heading("Größe"),
+            MenuEntry.Radio("Klein", _settings.Scale == 3, _ => SetScale(3)),
+            MenuEntry.Radio("Mittel", _settings.Scale == 5, _ => SetScale(5)),
+            MenuEntry.Radio("Groß", _settings.Scale == 7, _ => SetScale(7))));
+
+        items.Add(MenuEntry.Separator());
+        items.Add(MenuEntry.Item("Beenden", () => _ = QuitAsync()));
+        return items;
+    }
+
+    private void BuildMenu(ContextMenu menu)
+    {
+        menu.Items.Clear();
+        PixelMenu.Fill(menu.Items, BuildMenuModel());
+    }
+
+    /// <summary>Antwort über das Menü: die offene Frage in der Blase ist damit beantwortet und geht zu, ohne als "Nein" zu zählen.</summary>
+    private void AnswerTypingFromMenu(bool on)
+    {
+        DismissChoice();
+        SetTyping(on);
+        ContinueAfterTypingQuestion();
+    }
+
+    /// <summary>Hauptschalter für alles, was mit Tastatureingaben zu tun hat: aus = Hook ausgehängt, kein Zähler, keine Scheren.</summary>
+    private void SetTyping(bool on)
+    {
+        _typingUndecided = false;
+        _settings.TypingOpen = false; // entschieden (auch über das Menü): nichts mehr nachzufragen
+        _settings.ShowTyping = on;
+        _settings.Save();
+        if (on) { _keys.Start(); return; }
+        _keys.Stop();
+        _lastKey = -10;
+        HideAmbientBubble();
+    }
+
+    /// <summary>
+    /// Die Krabbe ist immer im Vordergrund und fängt Klicks in ihrem Rechteck ab. Wer gerade etwas an dieser Stelle
+    /// anklicken muss, schickt sie für 30 Minuten weg; über das Tray-Symbol holt man sie früher zurück.
+    /// </summary>
+    private void ToggleHidden()
+    {
+        if (IsVisible)
+        {
+            Hide();
+            _session.SetHidden(true); // "Verstecken" heißt: der Bildschirm ist frei, auch von den Gästen
+            _hiddenAt = Now;
+            PauseBubble();
+            if (!_hideNoticeShown)
+            {
+                _hideNoticeShown = true; // einmal pro Start: sagen, wo die Krabbe jetzt wohnt
+                _tray.Notify("Ich bin im Symbol neben der Uhr. Ein Doppelklick darauf holt mich zurück (oder Rechtsklick, dann „Krabbe wieder zeigen“). Spätestens in 30 Minuten komme ich selbst.");
+            }
+            _hideTimer?.Stop();
+            _hideTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+            _hideTimer.Tick += (_, _) => ToggleHidden();
+            _hideTimer.Start();
+        }
+        else
+        {
+            _hideTimer?.Stop();
+            _hideTimer = null;
+            Show(); // ShowActivated = false: nimmt keinen Fokus weg
+            _session.SetHidden(false);
+            _lastInteraction = Now; // sonst schläft sie nach 30 versteckten Minuten sofort wieder ein
+            // Ungesehen läuft nichts ab: Blase und Rundgang haben dieselbe Zeit wie vor dem Verstecken.
+            double away = Now - _hiddenAt;
+            ResumeBubble();
+            if (_tour != Tour.Off && _tourAt != double.MaxValue) _tourAt += away;
+        }
+    }
+
+    private async Task QuitAsync()
+    {
+        await _session.LeaveAsync();
+        Application.Current.Shutdown();
+    }
+
+    private void OpenHelp()
+    {
+        Interact();
+        MarkHelpSeen();
+        if (_helpWindow is { IsLoaded: true })
+        {
+            _helpWindow.Activate();
+            return;
+        }
+        _helpWindow = new HelpWindow(_settings.Color, _settings.ShowTyping, () => StartTour(delay: 1));
+        Native.ShowCentered(_helpWindow, Monitor); // auf dem Monitor der Krabbe, nicht dort, wo gerade die Maus steht
+        _helpWindow.Activate();
+    }
+
+    /// <summary>Setzt die Krabbe auf den nächsten Monitor, an dieselbe Stelle (anteilig), und zeigt sie dort.</summary>
+    private void MoveToNextMonitor()
+    {
+        var all = Native.Monitors();
+        if (all.Count < 2) return;
+        double room = Area.Width - CrabWidth;
+        double share = room > 0 ? _x / room : 0.5;
+        int i = all.FindIndex(m => m.Name == Monitor.Name);
+        SetMonitor(all[(i + 1) % all.Count]);
+        _x = share * Math.Max(0, Area.Width - CrabWidth);
+        _lift = 0;
+        _lastInteraction = Now;
+        Enter(State.Idle, Now + 3);
+        RememberHome();
+        if (!IsVisible) ToggleHidden();
+        ShowBubble("Hier wohne ich jetzt!", 3);
+    }
+
+    private void SetScale(int scale)
+    {
+        _settings.Scale = scale;
+        _settings.Save();
+        ApplyScale(scale);
+        _session.ApplyScale(scale);
+    }
+
+    private void OpenLobbyWindow()
+    {
+        Interact();
+        if (_lobbyWindow is { IsLoaded: true })
+        {
+            _lobbyWindow.Activate();
+            return;
+        }
+        _lobbyWindow = new LobbyWindow(_settings, _session, () => SetColor(_settings.Color));
+        Native.ShowCentered(_lobbyWindow, Monitor);
+        _lobbyWindow.Activate();
+    }
+}

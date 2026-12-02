@@ -1,0 +1,726 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ClaudePet.Net;
+using ClaudePet.Shared;
+using ClaudePet.Sprites;
+
+namespace ClaudePet.Windows;
+
+/// <summary>Kleines Fenster zum Erstellen/Beitreten einer Lobby per Einladungscode.</summary>
+public sealed class LobbyWindow : Window
+{
+    private static Brush Ink => Palette.InkBrush;
+    private static Brush Hint => Palette.HintBrush;
+    private static Brush ErrorInk => Palette.ErrorBrush;
+
+    private readonly AppSettings _settings;
+    private readonly LobbySession _session;
+    private readonly Action _colorChanged;
+
+    private readonly TextBox _name, _server, _codeInput, _chat;
+    private readonly Image _preview = MakePreview();
+
+    private static Image MakePreview()
+    {
+        var img = new Image();
+        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 3);
+        return img;
+    }
+    private readonly StackPanel _swatches = new() { Orientation = Orientation.Horizontal };
+    private readonly StackPanel _identityPanel = new(), _editPanel = new();
+    private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
+    private readonly Button _editBtn;
+    private readonly StackPanel _outPanel = new(), _inPanel = new(), _playerList = new();
+    private readonly TextBlock _playersHeader, _status;
+    private readonly Border _codeHost = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+    private string? _codeShown;
+    private readonly Button _createBtn, _joinBtn;
+    private Button _copyBtn = null!;
+    private const string CopyLabel = "Einladung kopieren";
+    private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly StackPanel _createBlock = new(), _joinBlock = new(), _listBlock = new(), _lobbyRows = new();
+    private readonly CheckBox _public;
+    private readonly TextBlock _joinNote, _serverNote, _inviteHint;
+    private string? _prefilled; // was zuletzt aus der Zwischenablage ins Feld kam: nur das darf überschrieben werden, nie Eigenes
+    private readonly Expander _serverExpander;
+    private readonly List<(CheckBox Box, TextBlock Hint)> _shares = new(); // eine Einstellung, zwei Plätze (außerhalb und in der Lobby)
+    private readonly DispatcherTimer _cheer = new() { Interval = TimeSpan.FromMilliseconds(650) };
+    private readonly DispatcherTimer _statusClear = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly Dictionary<string, ImageSource> _miniCrabs = new();
+    private bool _serverProblemShown, _cheerFrame, _statusIsError, _statusIsNote;
+    private bool _createAttempt;      // der letzte Versuch war "Neue Lobby erstellen": sein Fehler gehört unter diesen Knopf
+    private TextBlock _createNote = null!;
+    private string? _joinErrorHandled;
+    private bool _joinErrorFromSession;// der Fehler unter dem Feld kam vom Server und räumt sich beim nächsten Versuch selbst weg
+
+    public LobbyWindow(AppSettings settings, LobbySession session, Action colorChanged)
+    {
+        _settings = settings;
+        _session = session;
+        _colorChanged = colorChanged;
+
+        Title = "Claude Pet – Lobby";
+        Width = PixelType.Scaled(380); // wächst mit der Windows-Textgröße, sonst bricht jeder Absatz in schmale Streifen
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        Background = Palette.CreamBrush;
+        Topmost = true;
+        PixelTheme.Apply(this);
+        Icon = CrabIcon.WindowIcon();
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
+
+        var root = new StackPanel { Margin = new Thickness(20) };
+        Content = root;
+
+        // Kopf mit Vorschau: die Krabbe jubelt, solange das Fenster offen ist (außer Windows hat Animationen abgeschaltet)
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        head.Children.Add(_preview);
+        // Titel in der Krabben-Pixelschrift (Raster wie das Sprite daneben); Screenreader bekommen den Klartext als Überschrift.
+        var title = PixelFont.Create("Krabben-Lobby", Palette.Ink, PixelType.Unit(3));
+        title.VerticalAlignment = VerticalAlignment.Center;
+        title.Margin = new Thickness(12, 0, 0, 0);
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
+        head.Children.Add(title);
+        root.Children.Add(head);
+
+        // Name und Farbe sind in einer Lobby fest: dort verschwinden sie, statt ausgegraut im Weg zu stehen.
+        root.Children.Add(_identityPanel);
+        _identityPanel.Children.Add(PixelType.Hint("In einer Lobby treffen sich Freunde: Mit einer Einladung laufen eure Krabben gegenseitig über eure Bildschirme."));
+        // Name und Farbe sind schon gewählt (die Vorschau oben zeigt die Farbe): als eine Zeile "Du bist …" mit Ändern,
+        // Feld und Farbfelder erst auf Wunsch. So steht beim Öffnen die Entscheidung im Vordergrund, nicht ein Formular.
+        // Das Tippen für Freunde freizugeben wird erst in der Lobby gefragt, nicht vor dem Beitreten; bis dahin bleibt es aus.
+        _name = new TextBox { Text = settings.Name, MaxLength = Protocol.MaxNameLength };
+        AutomationProperties.SetName(_name, "Dein Name");
+        _nameRun.Text = Protocol.SanitizeName(settings.Name);
+        _name.TextChanged += (_, _) => _nameRun.Text = Protocol.SanitizeName(_name.Text);
+
+        var who = new TextBlock
+        {
+            Foreground = Ink, FontSize = PixelType.Body, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        who.Inlines.Add(new Run("Du bist "));
+        who.Inlines.Add(_nameRun);
+        _editBtn = new Button { Content = EditLabel, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 0, 0) };
+        AutomationProperties.SetName(_editBtn, "Name und Farbe deiner Krabbe ändern");
+        DockPanel.SetDock(_editBtn, Dock.Right);
+        _editBtn.Click += (_, _) => SetEditing(_editPanel.Visibility != Visibility.Visible);
+        var whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+        whoRow.Children.Add(_editBtn);
+        whoRow.Children.Add(who);
+        _identityPanel.Children.Add(whoRow);
+
+        _editPanel.Visibility = Visibility.Collapsed;
+        _editPanel.Margin = new Thickness(0, 6, 0, 0);
+        _editPanel.Children.Add(PixelType.Hint("So sehen dich die anderen in der Lobby.", new Thickness(0, 0, 0, 4)));
+        _editPanel.Children.Add(_name);
+        _editPanel.Children.Add(_swatches);
+        _identityPanel.Children.Add(_editPanel);
+        BuildSwatches();
+        // Beim ersten Mal steht das Feld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
+        if (!settings.NameChosen)
+        {
+            _editPanel.Visibility = Visibility.Visible;
+            _editBtn.Content = DoneLabel;
+        }
+
+        // Lobbys laufen über den voreingestellten Server: die Adresse braucht nur, wer einen eigenen betreibt. Darum zugeklappt unter den Aktionen
+        // (siehe ArrangeOut); es klappt nur auf, wenn eine eigene Adresse nicht stimmt (siehe Refresh).
+        _serverExpander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = "Erweitert" };
+        _server = new TextBox { Text = settings.ServerUrl, Margin = new Thickness(0, 4, 0, 0) };
+        AutomationProperties.SetName(_server, "Server-Adresse");
+        var serverBox = new StackPanel();
+        serverBox.Children.Add(PixelType.Label("Server-Adresse", new Thickness(0, 6, 0, 4)));
+        serverBox.Children.Add(_server);
+        // Ein Serverfehler gehört direkt unter das Feld, nicht ans Fensterende hinter Erklärtext und Beispiel.
+        _serverNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
+        Mark(_serverNote, error: true);
+        _serverNote.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_serverNote, AutomationLiveSetting.Polite);
+        serverBox.Children.Add(_serverNote);
+        // Das Feld zeigt die Adresse, die gerade gilt; der Satz sagt, wann man sie anfasst (nie, außer mit eigenem Server) und wie man zurückkommt.
+        serverBox.Children.Add(PixelType.Hint("Die Adresse kommt mit der ersten Einladung von selbst. Eintragen musst du sie nur für einen eigenen Server.", new Thickness(0, 4, 0, 0)));
+        _serverExpander.Content = serverBox;
+
+        // --- nicht in Lobby: genau eine Hauptaktion. Liegt eine Einladung in der Zwischenablage, ist es Beitreten, sonst Erstellen. ---
+        _createBtn = new Button { Content = "Neue Lobby erstellen" };
+        _createBtn.Click += async (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = true; await _session.CreateAsync(_settings.PublicLobby); };
+        _createBlock.Children.Add(_createBtn);
+        _public = new CheckBox
+        {
+            Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen: jeder kann ohne Code beitreten", TextWrapping = TextWrapping.Wrap },
+            IsChecked = settings.PublicLobby, Margin = new Thickness(0, 6, 0, 0),
+        };
+        _public.Click += (_, _) => { _settings.PublicLobby = _public.IsChecked == true; _settings.Save(); };
+        _createBlock.Children.Add(_public);
+        // Ein Fehler beim Erstellen (Server voll, Lobby weg) steht unter dem Knopf, der ihn ausgelöst hat, nicht unter dem Einladungsfeld.
+        _createNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
+        _createNote.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_createNote, AutomationLiveSetting.Polite);
+        _createBlock.Children.Add(_createNote);
+
+        _joinBlock.Children.Add(Label("Code oder Einladung"));
+        var joinRow = new DockPanel();
+        _joinBtn = new Button { Content = "Beitreten", Margin = new Thickness(10, 0, 0, 0) };
+        DockPanel.SetDock(_joinBtn, Dock.Right);
+        // Kein MaxLength und keine Großschreibung: eine ganze Einladung enthält die Server-Adresse (Groß-/Kleinschreibung zählt dort).
+        _codeInput = new TextBox
+        {
+            FontFamily = new FontFamily("Consolas"), FontSize = PixelType.Code, FontWeight = FontWeights.Bold,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(_codeInput, "Einladung oder Code");
+        _codeInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Join(); } };
+        _joinBtn.Click += (_, _) => Join();
+        joinRow.Children.Add(_joinBtn);
+        joinRow.Children.Add(_codeInput);
+        _joinBlock.Children.Add(joinRow);
+        // Direkt am Feld, nicht in der Statuszeile ganz unten: dort wird gesagt, woher der Text kommt.
+        _joinNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
+        _joinNote.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_joinNote, AutomationLiveSetting.Polite);
+        _joinBlock.Children.Add(_joinNote);
+        // Offene Lobbys: ein Klick statt Code abtippen. Geladen beim Öffnen und auf Knopfdruck.
+        var listHead = new DockPanel();
+        var refresh = new Button { Content = "Neu laden", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Bottom };
+        refresh.Click += (_, _) => _ = _session.RefreshLobbiesAsync();
+        DockPanel.SetDock(refresh, Dock.Right);
+        listHead.Children.Add(refresh);
+        listHead.Children.Add(Label("Offene Lobbys"));
+        _listBlock.Margin = new Thickness(0, 6, 0, 0);
+        _listBlock.Children.Add(listHead);
+        _listBlock.Children.Add(_lobbyRows);
+        _lobbyRows.Children.Add(PixelType.Hint("Lade …"));
+        root.Children.Add(_outPanel);
+        _server.TextChanged += (_, _) => HideServerError(); // wer die Adresse ändert, hat den Fehler gesehen
+        ArrangeOut(inviteFirst: false);
+        PrefillFromClipboard(focus: true);
+
+        // --- in Lobby ---
+        _inPanel.Children.Add(Label("Code dieser Lobby"));
+        // Untereinander: der Code in Pixelschrift ist 175 px breit und würde neben dem Knopf abgeschnitten.
+        var codeRow = new StackPanel();
+        // Hauptaktion der Lobby: wer gerade erstellt hat, muss als Nächstes die Einladung verschicken.
+        _copyBtn = new Button { Content = CopyLabel, Margin = new Thickness(0, 8, 0, 0), Style = (Style)FindResource("PrimaryButton") };
+        // Der Knopf kopiert mehr als den Code, das steht darunter. Die Rückmeldung kommt am Knopf selbst (nicht in der
+        // Statuszeile ganz unten) und ist für Screenreader eine Live-Region.
+        AutomationProperties.SetLiveSetting(_copyBtn, AutomationLiveSetting.Polite);
+        _copyBtn.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(Invite.Format(_session.Code ?? "", _settings.ServerUrl));
+                _copyBtn.Content = "Einladung kopiert";
+                _copyReset.Stop();
+                _copyReset.Start();
+                if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                    UIElementAutomationPeer.CreatePeerForElement(_copyBtn)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+            catch
+            {
+                Announce("Die Zwischenablage ist gerade belegt. Versuche es gleich noch einmal.", isError: true, clearAfter: true);
+            }
+        };
+        _copyReset.Tick += (_, _) => { _copyReset.Stop(); _copyBtn.Content = CopyLabel; };
+        codeRow.Children.Add(_codeHost);
+        codeRow.Children.Add(_copyBtn);
+        _inviteHint = PixelType.Hint("", new Thickness(0, 6, 0, 0)); // Text setzt Refresh: eine Adresse nur für diesen Rechner ist eine Falle für Freunde
+        codeRow.Children.Add(_inviteHint);
+        _inPanel.Children.Add(codeRow);
+
+        _playersHeader = Label("");
+        _inPanel.Children.Add(_playersHeader);
+        _inPanel.Children.Add(_playerList);
+
+        // Chat: die Zeile erscheint als Sprechblase über deiner Krabbe, bei allen in der Lobby.
+        _inPanel.Children.Add(Label("Etwas sagen"));
+        var chatRow = new DockPanel();
+        var sayBtn = new Button { Content = "Sagen", Margin = new Thickness(10, 0, 0, 0) };
+        DockPanel.SetDock(sayBtn, Dock.Right);
+        _chat = new TextBox { MaxLength = Protocol.MaxChatLength, VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(_chat, "Etwas sagen");
+        void Say()
+        {
+            if (_session.SendChat(_chat.Text)) _chat.Clear();
+            else if (_session.Reconnecting) Announce("Gerade keine Verbindung zur Lobby. Dein Text bleibt im Feld.", isError: true, clearAfter: true);
+            else if (_chat.Text.Trim().Length > 0) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
+            _chat.Focus();
+        }
+        _chat.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Say(); } };
+        sayBtn.Click += (_, _) => Say();
+        chatRow.Children.Add(sayBtn);
+        chatRow.Children.Add(_chat);
+        _inPanel.Children.Add(chatRow);
+        var mock = new Button { Content = "Letzten Satz nachäffen", Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        mock.Click += (_, _) =>
+        {
+            if (_session.LastHeard == null) Announce("Noch hat niemand etwas gesagt, das du nachäffen kannst.", isError: false, clearAfter: true);
+            else if (!_session.SendMock()) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
+        };
+        _inPanel.Children.Add(mock);
+
+        // Emotes: ein Klick, die eigene Krabbe zeigt es bei allen.
+        _inPanel.Children.Add(Label("Emotes"));
+        var emoteRow = new WrapPanel();
+        foreach (var (key, label) in PetWindow.EmoteLabels)
+        {
+            var b = new Button { Content = label, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+            b.Click += (_, _) => _session.SendEmote(key);
+            emoteRow.Children.Add(b);
+        }
+        _inPanel.Children.Add(emoteRow);
+        _inPanel.Children.Add(PixelType.Hint("Doppelklick auf eine fremde Krabbe zwickt sie.", new Thickness(0, 4, 0, 0)));
+
+        _inPanel.Children.Add(ShareBlock());
+
+        // Ausgang, keine Hauptaktion: klein und am rechten Rand statt als zweiter Vollbreit-Balken neben dem Kopieren.
+        var leave = new Button { Content = "Lobby verlassen", Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        leave.Click += async (_, _) => await _session.LeaveAsync();
+        // Der Hinweis steht neben dem Knopf, nicht darunter: dort hing er linksbündig unter einem rechtsbündigen Knopf.
+        var leaveRow = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
+        DockPanel.SetDock(leave, Dock.Right);
+        leaveRow.Children.Add(leave);
+        leaveRow.Children.Add(PixelType.Hint("Name und Farbe ändern geht nur außerhalb einer Lobby."));
+        _inPanel.Children.Add(leaveRow);
+        root.Children.Add(_inPanel);
+
+        _status = PixelType.Hint("", new Thickness(0, 14, 0, 0));
+        _status.Visibility = Visibility.Collapsed; // leer nimmt die Zeile keinen Platz: sonst ist der untere Rand größer als der obere
+        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite); // Screenreader sagen Fehler und Status an (siehe Announce)
+        root.Children.Add(_status);
+
+        _statusClear.Tick += (_, _) =>
+        {
+            _statusClear.Stop();
+            if (_statusIsNote) { SetStatusText(""); _statusIsNote = false; }
+        };
+
+        // Das Menü der Krabbe kann dieselbe Einstellung ändern, solange dieses Fenster offen ist.
+        // Wer die Einladung gerade erst kopiert hat (Chat, Mail), kommt mit dem Fenster zurück und findet sie schon eingefügt.
+        Activated += (_, _) => { SyncShares(); PrefillFromClipboard(focus: true); };
+        _codeInput.TextChanged += (_, _) =>
+        {
+            if (_codeInput.Text != _prefilled) HideJoinNote(); // eigene Eingabe: Hinweis und Fehler stimmen nicht mehr
+        };
+        _session.Changed += Refresh;
+        Closed += (_, _) => { _cheer.Stop(); _statusClear.Stop(); _copyReset.Stop(); _session.Changed -= Refresh; SaveInputs(); };
+
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            _cheer.Tick += (_, _) => { _cheerFrame = !_cheerFrame; DrawPreview(); };
+            _cheer.Start();
+        }
+        PixelChrome.Apply(this);
+        Refresh();
+        _ = _session.RefreshLobbiesAsync();
+    }
+
+    private const string EditLabel = "Ändern", DoneLabel = "Fertig";
+
+    /// <summary>Name und Farbe auf- oder zuklappen; der Fokus folgt, damit er nicht ins Leere fällt.</summary>
+    private void SetEditing(bool on)
+    {
+        _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        _editBtn.Content = on ? DoneLabel : EditLabel;
+        if (on) { _name.Focus(); _name.SelectAll(); }
+        else _editBtn.Focus();
+    }
+
+    private StackPanel ShareBlock()
+    {
+        var box = new CheckBox
+        {
+            Content = new TextBlock { Text = "Meine Scheren beim Tippen für die Lobby zeigen", TextWrapping = TextWrapping.Wrap },
+            Margin = new Thickness(0, 16, 0, 0),
+        };
+        box.Click += (_, _) =>
+        {
+            _settings.ShareTyping = box.IsChecked == true;
+            _settings.Save();
+            SyncShares();
+        };
+        var hint = PixelType.Hint("", new Thickness(32, 2, 0, 0)); // Text setzt SyncShares
+        _shares.Add((box, hint));
+        SyncShares();
+
+        var block = new StackPanel();
+        block.Children.Add(box);
+        block.Children.Add(hint);
+        return block;
+    }
+
+    private void SyncShares()
+    {
+        foreach (var (box, hint) in _shares)
+        {
+            box.IsChecked = _settings.ShareTyping;
+            // Reagiert die Krabbe nicht aufs Tippen, gibt es nichts freizugeben: nur eine Zeile, kein Knopf.
+            // Wer sich dagegen entschieden hat, wird hier nicht noch einmal gefragt; das Einschalten steht im Menü.
+            var on = _settings.ShowTyping;
+            box.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            hint.Margin = on ? new Thickness(32, 2, 0, 0) : new Thickness(0, 16, 0, 0);
+            hint.Text = on
+                ? (_settings.ShareTyping
+                    ? "An: Freunde sehen, wann du tippst. Welche Taste, sehen sie nie."
+                    : "Aus: Freunde sehen nicht, wann du tippst.")
+                : "Freunde sehen dein Tippen nicht: Die Krabbe reagiert gerade nicht darauf. Einschalten geht im Menü der Krabbe unter „Tippen“.";
+        }
+    }
+
+    private bool? _inviteFirst;
+    private bool _wasInLobby;
+
+    /// <summary>
+    /// Mit Einladung im Feld ist Beitreten die Hauptaktion und steht oben; sonst Erstellen.
+    /// Nur beim Öffnen und Zurückkehren umgestellt, nie während jemand tippt: sonst springt das Layout unter dem Cursor.
+    /// </summary>
+    private void ArrangeOut(bool inviteFirst)
+    {
+        if (_inviteFirst == inviteFirst) return;
+        _inviteFirst = inviteFirst;
+        var primary = (Style)FindResource("PrimaryButton");
+        var plain = (Style)FindResource(typeof(Button));
+        _joinBtn.Style = inviteFirst ? primary : plain;
+        _createBtn.Style = inviteFirst ? plain : primary;
+        _createBlock.Margin = new Thickness(0, inviteFirst ? 14 : 18, 0, 0);
+        _outPanel.Children.Clear();
+        if (inviteFirst) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_createBlock); }
+        else { _outPanel.Children.Add(_createBlock); _outPanel.Children.Add(_joinBlock); }
+        _outPanel.Children.Add(_listBlock);
+        _outPanel.Children.Add(_serverExpander);
+    }
+
+    /// <summary>
+    /// Liegt eine Einladung in der Zwischenablage, steht sie im Feld. Gelesen wird nur, um das Muster zu prüfen;
+    /// was nicht wie eine Einladung aussieht, wird weder übernommen noch gespeichert. Eigene Eingabe bleibt unangetastet.
+    /// </summary>
+    private void PrefillFromClipboard(bool focus)
+    {
+        if (_session.InLobby) return;
+        bool fieldIsMine = _codeInput.Text.Length > 0 && _codeInput.Text != _prefilled;
+        string? invite = fieldIsMine ? null : InviteOnClipboard();
+        bool fresh = invite != null && invite != _codeInput.Text;
+        if (fresh)
+        {
+            _codeInput.Text = invite!;
+            _prefilled = invite;
+            _joinNote.Text = "Einladung aus der Zwischenablage eingefügt.";
+            Mark(_joinNote, error: false);
+            _joinNote.Visibility = Visibility.Visible;
+            _joinErrorFromSession = false;
+            if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                UIElementAutomationPeer.CreatePeerForElement(_joinNote)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+        // Beitreten steht oben, wenn eine Einladung bereitliegt; sonst ist Erstellen die Hauptaktion.
+        bool inviteInField = _prefilled != null && _codeInput.Text == _prefilled;
+        ArrangeOut(inviteFirst: inviteInField);
+        if (fresh && focus) _joinBtn.Focus();
+    }
+
+    private string? InviteOnClipboard()
+    {
+        string text;
+        try
+        {
+            if (!Clipboard.ContainsText()) return null;
+            text = Clipboard.GetText().Trim();
+        }
+        catch { return null; } // die Zwischenablage ist gerade von einem anderen Programm gesperrt
+        // Auch eine ganze Nachricht mit Einladung zählt: im Feld steht dann nur der kurze Text daraus.
+        return Invite.LooksLikeInvite(text, serverKnown: !string.IsNullOrWhiteSpace(_server.Text)) ? Invite.Compact(text) : null;
+    }
+
+    private void Join()
+    {
+        // Eine ganze Einladung (code@wss://…) trägt die Server-Adresse gleich mit ein.
+        // Die Adresse daraus gilt nur für diesen Versuch: gespeichert wird sie erst, wenn der Beitritt geklappt hat (siehe LobbySession).
+        var (code, server) = Invite.Parse(_codeInput.Text);
+        if (code.Length != Protocol.CodeLength)
+        {
+            // Direkt unter dem Feld, nicht in der Statuszeile unter dem anderen Knopf. Ein leeres Feld ist kein falscher Code.
+            ShowJoinError(_codeInput.Text.Trim().Length == 0
+                ? "Füge zuerst die Einladung ein, die du bekommen hast."
+                : $"Der Code hat {Protocol.CodeLength} Zeichen. Füge den Code oder die ganze Einladung ein.", fromSession: false);
+            _codeInput.Focus();
+            return;
+        }
+        SaveInputs(nameChosen: true);
+        _createAttempt = false;
+        _ = _session.JoinAsync(code, server);
+    }
+
+    /// <summary>Fehler beim Beitreten (Code, Einladung) steht unter dem Feld, das man ändern muss; Screenreader sagen ihn an.</summary>
+    private void ShowJoinError(string text, bool fromSession)
+    {
+        var note = _createAttempt && fromSession ? _createNote : _joinNote;
+        note.Text = text;
+        Mark(note, error: true);
+        note.Visibility = Visibility.Visible;
+        _joinErrorFromSession = fromSession;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(note)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void ShowServerError(string text)
+    {
+        if (_serverNote.Text == text && _serverNote.Visibility == Visibility.Visible) return;
+        _serverNote.Text = text;
+        _serverNote.Visibility = Visibility.Visible;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(_serverNote)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>Fehler tragen Fehlerfarbe und halbfette Schrift: Wer Rotbraun und Terrakotta nicht unterscheidet, erkennt sie an der Schrift.</summary>
+    private static void Mark(TextBlock t, bool error)
+    {
+        t.Foreground = error ? ErrorInk : Hint;
+        t.FontWeight = error ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void HideServerError() => _serverNote.Visibility = Visibility.Collapsed;
+
+    private void HideJoinNote()
+    {
+        _joinNote.Visibility = Visibility.Collapsed;
+        _createNote.Visibility = Visibility.Collapsed;
+        _joinErrorFromSession = false;
+    }
+
+    /// <summary>
+    /// Statusmeldung setzen und Screenreadern ansagen: LiveSetting allein sagt nur, wie wichtig die Region ist,
+    /// das Ereignis muss ausgelöst werden.
+    /// </summary>
+    private void Announce(string text, bool isError, bool clearAfter = false)
+    {
+        SetStatusText(text);
+        Mark(_status, isError);
+        _statusIsError = isError;
+        _statusIsNote = clearAfter;
+        if (clearAfter) { _statusClear.Stop(); _statusClear.Start(); }
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(_status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void SetStatusText(string text)
+    {
+        _status.Text = text;
+        _status.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <param name="nameChosen">Die Person hat das Namensfeld gesehen und erstellt oder tritt jetzt bei: der Name gilt als gewählt.</param>
+    private void SaveInputs(bool nameChosen = false)
+    {
+        if (nameChosen) _settings.NameChosen = true;
+        _settings.Name = Protocol.SanitizeName(_name.Text);
+        _settings.ServerUrl = _server.Text.Trim();
+        _settings.Save();
+    }
+
+    private void DrawPreview()
+    {
+        // Die Krabbe oben spiegelt den Zustand: bei Fehler besorgt (Augen zu, Arme unten), ohne Verbindung müde, sonst jubelnd.
+        var pose = _session.LastError != null ? new CrabPose(Eyes: Eyes.Closed)
+            : _session.Reconnecting ? new CrabPose(Eyes: Eyes.Sleep)
+            : new CrabPose(Eyes: Eyes.Happy, Cheeks: true, Arms: _cheerFrame ? Arms.Down : Arms.Up, Bob: _cheerFrame ? 1 : 0);
+        _preview.Source = SpriteRenderer.Create(CrabSprites.Compose(pose), PetColors.Palette(_settings.Color));
+    }
+
+    /// <summary>Farbfelder als Radiogruppe: Pfeiltasten wechseln, jedes Feld hat einen Namen, die Auswahl zeigt Ring und Häkchen.</summary>
+    private void BuildSwatches()
+    {
+        _swatches.Children.Clear();
+        var style = (Style)FindResource("Swatch");
+        foreach (var c in PetColors.All)
+        {
+            var key = c.Key;
+            var b = new RadioButton
+            {
+                GroupName = "crab-color", Style = style, Background = new SolidColorBrush(c.Main),
+                IsChecked = key == _settings.Color, ToolTip = c.Label,
+                Margin = new Thickness(0, 4, 10, 0),
+            };
+            AutomationProperties.SetName(b, "Farbe " + c.Label); // die Gruppe hat sonst keinen Namen: "Farbe Orange", nicht nur "Orange"
+            b.Checked += (_, _) =>
+            {
+                if (_session.InLobby || key == _settings.Color) return; // Farbe nur außerhalb einer Lobby ändern
+                _settings.Color = key;
+                _settings.Save();
+                _colorChanged();
+                DrawPreview();
+            };
+            _swatches.Children.Add(b);
+        }
+        DrawPreview();
+    }
+
+    private const string ConnectText = "Verbinde mit dem Server …", ReconnectText = "Verbindung verloren, verbinde neu …";
+    private bool ShowsProgress => _status.Text is ConnectText or ReconnectText;
+
+    private void Refresh()
+    {
+        DrawPreview();
+        bool inLobby = _session.InLobby;
+        _outPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
+        _inPanel.Visibility = inLobby ? Visibility.Visible : Visibility.Collapsed;
+        _identityPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
+        _createBtn.IsEnabled = _joinBtn.IsEnabled = !_session.Busy;
+
+        if (inLobby)
+        {
+            ShowCode(_session.Code ?? "");
+            // Ein Beitritt mit ganzer Einladung hat die Adresse gerade erst gespeichert; das Feld hinkt sonst hinterher und überschriebe sie beim Schließen.
+            if (_server.Text != _settings.ServerUrl) _server.Text = _settings.ServerUrl;
+            bool localOnly = Invite.IsLocalOnly(_settings.ServerUrl);
+            // Code und Server stehen getrennt: Der Code ist das, was man sagt, der Server das, was man nur bei eigenem Server prüft.
+            _inviteHint.Text = localOnly
+                ? "Achtung: Die Server-Adresse zeigt auf diesen Rechner (localhost). Freunde kommen damit nicht in die Lobby."
+                : "Schick Freunden die Einladung: Sie enthält Code und Server und sagt, wo man Claude Pet lädt. "
+                  + "Wer schon einmal mit dir gespielt hat, braucht nur noch den Code.";
+            Mark(_inviteHint, localOnly);
+            int count = _session.Players.Count + 1;
+            // Ohne Verbindung wissen wir nicht, wer da ist: keine Zahl und kein "Noch niemand da", die beides falsch behaupteten.
+            _playersHeader.Text = _session.Reconnecting ? "Spieler" : $"Spieler ({count}/{Protocol.MaxPlayers})";
+            _playerList.Children.Clear();
+            _playerList.Children.Add(PlayerRow(_settings.Name + " (du)", _settings.Color));
+            foreach (var p in _session.Players) _playerList.Children.Add(PlayerRow(p.Name, p.Color));
+            if (_session.Reconnecting)
+                _playerList.Children.Add(PixelType.Hint("Die anderen sind gleich wieder da, sobald die Verbindung steht.", new Thickness(0, 6, 0, 0)));
+            else if (_session.Players.Count == 0)
+                _playerList.Children.Add(PixelType.Hint("Noch niemand da – schick die Einladung.", new Thickness(0, 6, 0, 0)));
+        }
+
+        if (!inLobby) ShowLobbies();
+        if (_wasInLobby && !inLobby) _ = _session.RefreshLobbiesAsync(); // gerade raus: die Liste ist von vorher
+        _wasInLobby = inLobby;
+
+        // Liegt der Fehler an der Adresse: Feld aufklappen und hineinspringen, einmal pro Fehler.
+        if (_session.ServerProblem && _session.LastError != null)
+        {
+            if (!_serverProblemShown)
+            {
+                _serverProblemShown = true;
+                _serverExpander.IsExpanded = true;
+                _serverExpander.UpdateLayout(); // zugeklappt hängt das Feld noch nicht im Fenster: ohne Layout ginge Focus() ins Leere
+                _server.Focus();
+                _server.SelectAll();
+            }
+        }
+        else _serverProblemShown = false;
+
+        if (!(_session.ServerProblem && _session.LastError != null)) HideServerError();
+
+        if (_session.LastError == null)
+        {
+            _joinErrorHandled = null;
+            if (_joinErrorFromSession) HideJoinNote(); // neuer Versuch: der alte Serverfehler ist erledigt
+        }
+
+        if (_session.LastError != null)
+        {
+            // Der Versuch ist gescheitert: "Verbinde mit dem Server …" ist erledigt und stünde sonst unter dem Fehler weiter.
+            if (ShowsProgress) { SetStatusText(""); _statusIsError = false; }
+            // Liegt es an der Adresse, steht der Fehler direkt unter dem Server-Feld; sonst (Code unbekannt, Lobby voll) beim Einladungsfeld.
+            if (_session.ServerProblem) ShowServerError(_session.LastError);
+            else if (_joinErrorHandled != _session.LastError) // einmal je Fehler: wer das Feld danach ändert, wird nicht erneut angesprungen
+            {
+                _joinErrorHandled = _session.LastError;
+                ShowJoinError(_session.LastError, fromSession: true);
+                if (!_createAttempt)
+                {
+                    _codeInput.Focus();
+                    _codeInput.SelectAll();
+                }
+            }
+        }
+        else if (_session.Reconnecting)
+        {
+            if (_status.Text != ReconnectText) Announce(ReconnectText, isError: false);
+        }
+        else if (_session.Busy)
+        {
+            if (_status.Text != ConnectText) Announce(ConnectText, isError: false);
+        }
+        else if (!_statusIsNote && (_statusIsError || ShowsProgress))
+        {
+            SetStatusText(""); // alte Fehler und Fortschritt räumen sich selbst weg; kurze Hinweise ("kopiert") ihr eigener Timer
+            _statusIsError = false;
+        }
+    }
+
+    private void ShowLobbies()
+    {
+        _lobbyRows.Children.Clear();
+        var list = _session.OpenLobbies;
+        if (string.IsNullOrWhiteSpace(_settings.ServerUrl)) { _lobbyRows.Children.Add(PixelType.Hint("Noch kein Server: Füg zuerst die Einladung eines Freundes ein.")); return; }
+        if (_session.ListFailed) { _lobbyRows.Children.Add(PixelType.Hint("Der Lobby-Server ist gerade nicht erreichbar.")); return; }
+        if (list == null) { _lobbyRows.Children.Add(PixelType.Hint("Lade …")); return; }
+        if (list.Count == 0) { _lobbyRows.Children.Add(PixelType.Hint("Gerade ist keine offen. Erstelle eine, dann sehen andere sie hier.")); return; }
+        foreach (var l in list)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var join = new Button { Content = "Beitreten", Padding = new Thickness(10, 2, 10, 2), IsEnabled = !_session.Busy };
+            AutomationProperties.SetName(join, $"Lobby von {l.Host} beitreten");
+            var code = l.Code;
+            join.Click += (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = false; _ = _session.JoinAsync(code); };
+            DockPanel.SetDock(join, Dock.Right);
+            row.Children.Add(join);
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{l.Host}  ·  {l.Count}/{Protocol.MaxPlayers}", FontSize = PixelType.Body, Foreground = Ink,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            _lobbyRows.Children.Add(row);
+        }
+    }
+
+    /// <summary>Spielerzeile mit der Mini-Krabbe in der Farbe des Spielers statt eines bunten Quadrats.</summary>
+    private UIElement PlayerRow(string name, string color)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        row.Children.Add(MiniCrab(color));
+        row.Children.Add(new TextBlock
+        {
+            Text = name, Margin = new Thickness(10, 0, 0, 0), FontSize = PixelType.Body, Foreground = Ink,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = PixelType.Scaled(250),
+        });
+        return row;
+    }
+
+    private Image MiniCrab(string color)
+    {
+        if (!_miniCrabs.TryGetValue(color, out var src))
+        {
+            var bmp = SpriteRenderer.Create(CrabSprites.Compose(new CrabPose()), PetColors.Palette(color));
+            bmp.Freeze();
+            _miniCrabs[color] = src = bmp;
+        }
+        var img = new Image { Source = src };
+        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 2);
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+        return img;
+    }
+
+    /// <summary>Der Code in Pixelschrift (Skalierung 5: Ziffern 35 px hoch). Screenreader lesen ihn Zeichen für Zeichen.</summary>
+    private void ShowCode(string code)
+    {
+        if (code == _codeShown) return;
+        _codeShown = code;
+        _codeHost.Child = PixelFont.Create(code, Palette.Accent, PixelType.Unit(5),spoken: string.Join(" ", code.ToCharArray()));
+    }
+
+    /// <summary>Feldname: Tinte und halbfett, damit er sich vom grauen Erklärtext unterscheidet.</summary>
+    /// <summary>"Etwas sagen" aus dem Menü: gleich ins Chat-Feld tippen.</summary>
+    public void FocusChat()
+    {
+        if (IsLoaded) _chat.Focus();
+        else Loaded += (_, _) => _chat.Focus();
+    }
+
+    private static TextBlock Label(string text) => PixelType.Label(text, new Thickness(0, 14, 0, 4));
+}

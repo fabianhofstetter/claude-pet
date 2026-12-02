@@ -1,0 +1,145 @@
+# Claude Pet 🦀
+
+**Die Claude-Krabbe als Desktop-Maskottchen für Windows.** Sie läuft über der Taskleiste hin und her, lässt sich streicheln, wackelt beim Tippen mit den Scheren und kann mit Freunden in einer Lobby gemeinsam über eure Bildschirme laufen.
+
+[**⬇ ClaudePet.exe herunterladen**](https://github.com/fabianhofstetter/claude-pet/releases/latest) · Windows 10/11 (x64) · eine Datei, keine Installation, kein .NET nötig
+
+---
+
+## Inhalt
+- [Loslegen](#loslegen)
+- [Was die Krabbe kann](#was-die-krabbe-kann)
+- [Lobby mit Freunden](#lobby-mit-freunden)
+- [Tippen und Privatsphäre](#tippen-und-privatsphäre)
+- [Barrierefreiheit](#barrierefreiheit)
+- [Eigener Lobby-Server](#eigener-lobby-server)
+- [Entwicklung](#entwicklung)
+- [Lizenz und Code-Signatur](#lizenz-und-code-signatur)
+
+## Loslegen
+1. `ClaudePet.exe` aus den [Releases](https://github.com/fabianhofstetter/claude-pet/releases/latest) laden und starten.
+   **Windows blockiert die Datei?** Das ist Microsoft SmartScreen: Es warnt bei Programmen, die nicht signiert sind und die noch wenige heruntergeladen haben. Die Krabbe ist harmlos, der Quellcode liegt hier offen. So geht sie trotzdem auf, pro Datei nur einmal:
+   - Im blauen Fenster auf *Weitere Informationen* klicken, dann auf *Trotzdem ausführen*.
+   - Oder vorher: Rechtsklick auf `ClaudePet.exe` → *Eigenschaften* → unten bei *Sicherheit* den Haken *Zulassen* setzen → *OK*.
+2. Die Krabbe zeigt in kurzen Sprechblasen, was man mit ihr machen kann: Streicheln, ihr Menü, Hochheben, Tippen. Sie wartet jeweils, bis du es ausprobiert hast. Ein Rechtsklick beendet den Rundgang.
+3. Nachlesen kannst du jederzeit unter **So geht's** im Rechtsklick-Menü.
+
+Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü wie der Rechtsklick und ist auch ohne Maus erreichbar (Win+B). Ist die Krabbe versteckt, holt ein Doppelklick auf das Symbol sie zurück.
+
+## Was die Krabbe kann
+| Aktion | Was passiert |
+|---|---|
+| Maus über die Krabbe hin und her bewegen | Streicheln, es gibt Herzchen |
+| Klicken | sie freut sich kurz |
+| Maus 1,5 s auf ihr ruhen lassen | sie macht Platz, damit du anklicken kannst, was darunter liegt |
+| Ziehen | hochheben (sie zappelt); loslassen und sie fällt wieder runter |
+| Schwungvoll ziehen und loslassen | werfen: sie fliegt, prallt von den Rändern ab und hüpft beim Aufschlag |
+| Auf einen anderen Monitor ziehen | sie wohnt ab dann dort, auch nach einem Neustart |
+| Tippen (irgendwo) | ihre Scheren wackeln abwechselnd, ein Zähler zählt mit |
+| 60 s nichts tun | sie schläft ein (Zzz) |
+| Rechtsklick | ihr Menü (siehe unten) |
+
+**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby · Einladung kopieren · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Beenden
+
+Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
+
+## Lobby mit Freunden
+Mit einer Lobby laufen eure Krabben gegenseitig über eure Bildschirme (bis zu 8 Spieler).
+
+Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**: Die Adresse kommt mit der ersten Einladung eines Freundes und bleibt dann gespeichert. Wer niemanden mit Server kennt, betreibt einen eigenen (siehe [Eigener Lobby-Server](#eigener-lobby-server)). Alles andere an der Krabbe geht auch ohne.
+
+1. **Lobby öffnen:** Rechtsklick auf die Krabbe → **Lobby …** → **Neue Lobby erstellen**.
+2. **Freunde einladen:** **Einladung kopieren** (im Lobby-Fenster oder im Rechtsklick-Menü) und verschicken. Der kopierte Text sagt, wo es die App gibt und was man einfügt; in der letzten Zeile steht `CODE@wss://server/ws`.
+3. **Beitreten:** Deine Freunde fügen die Einladung unter **Code oder Einladung** ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, steht sie beim Öffnen des Lobby-Fensters bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
+
+**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
+
+**Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden, stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
+
+Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
+
+Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
+
+Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
+
+## Tippen und Privatsphäre
+- Die Krabbe merkt nur, **dass** eine Taste gedrückt wurde, nie welche. Es wird nichts gespeichert oder verschickt.
+- Der Tastatur-Hook wird erst eingehängt, wenn du im Rundgang mit **Ja** zustimmst. Bei „Nein danke“ bleibt er aus.
+- Später schaltest du das unter Rechtsklick → **Tippen** → *Auf Tippen reagieren* um. Ausgeschaltet hängt die App den Hook komplett aus. Solange du nicht geantwortet hast, steht der Schalter auf aus.
+- Der **Zähler** ist ein eigener Schalter: Er zeigt sich nur nach einer längeren Tipp-Pause, höchstens alle 20 Sekunden.
+- In einer Lobby sehen Freunde standardmäßig **nicht**, wann du tippst. Erlauben kannst du das in der Lobby oder unter **Tippen**.
+
+## Barrierefreiheit
+- Ist in Windows *Animationen* ausgeschaltet, gilt automatisch der Ruhig-Modus.
+- Die Windows-Einstellung *Textgröße* (Barrierefreiheit) gilt für Sprechblasen, Menü und Fenster. Sie wird beim Start gelesen.
+- Alles im Menü ist auch über das Symbol im Infobereich per Tastatur erreichbar.
+- Verpasste Meldungen zeigt **Letzte Sprechblase nochmal**.
+
+## Eigener Lobby-Server
+Der Server ist klein und läuft auch auf einem Raspberry Pi. Von außen erreichbar machen ihn zum Beispiel ein Tailscale Funnel oder ein Reverse Proxy mit TLS (`wss://`).
+
+```powershell
+dotnet run --project ClaudePet.Server
+```
+
+Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Alternativ geht es per `ClaudePet.Server/Dockerfile`, der Build-Kontext ist das Repo-Wurzelverzeichnis.
+
+- Trag die Adresse im Lobby-Fenster unter **Erweitert** ein. Deine Einladungen enthalten sie dann, Freunde müssen nichts eintragen.
+- Wer mit einer Einladung von einem anderen Server beitritt, übernimmt dessen Adresse, sobald der Beitritt klappt.
+- Zeigt die Adresse auf `localhost`, warnt das Lobby-Fenster, denn so kommen Freunde nicht hinein. Zum lokalen Testen: `ws://localhost:5080/ws`.
+
+**Grenzen gegen Überlastung** (der Server ist ohne Anmeldung offen):
+
+| Grenze | Wert |
+|---|---|
+| Verbindungen je Internetanschluss | 12 |
+| Verbindungen insgesamt | 200 |
+| Lobbys (leere weichen neuen nach 2 Minuten oder früher) | 100 |
+| Nachrichten je Verbindung | 40 pro Sekunde |
+| Beitrittsversuche je Anschluss | 20 pro Minute |
+
+Hinter einem Proxy auf demselben Rechner oder im lokalen Netz (Tailscale Funnel, Docker) zählt die Adresse aus `X-Forwarded-For`. Prüfen lässt sich das mit `ClaudePet.Server/limits-test.ps1`.
+
+## Entwicklung
+Voraussetzung ist das .NET-11-SDK.
+
+| Ordner | Inhalt |
+|---|---|
+| `ClaudePet/` | die WPF-App |
+| `ClaudePet.Server/` | der Lobby-Server (ASP.NET Core, WebSocket) |
+| `ClaudePet.Shared/` | das gemeinsame Nachrichtenprotokoll |
+
+```powershell
+dotnet run --project ClaudePet
+```
+
+Eine zweite Instanz mit eigenen Einstellungen, etwa um die Lobby zu testen:
+
+```powershell
+dotnet run --project ClaudePet -- --profile 2
+```
+
+Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`.
+
+Release-Build (eine einzelne EXE):
+
+```powershell
+dotnet publish ClaudePet -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist/win-x64
+```
+
+`IncludeAllContentForSelfExtract` ist nötig, weil WPF die `DirectWriteForwarder.dll` nicht direkt aus dem Bundle laden kann.
+
+Die Einstellungen liegen unter `%AppData%\ClaudePet\settings.json`, Fehler landen in `error.log` daneben.
+
+## Lizenz und Code-Signatur
+MIT, siehe [LICENSE](LICENSE).
+
+### Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Releases are built from this repository by GitHub Actions (`.github/workflows/release.yml`) and signed only after manual approval.
+
+- Committers and reviewers: [fabianhofstetter](https://github.com/fabianhofstetter)
+- Approvers: [fabianhofstetter](https://github.com/fabianhofstetter)
+
+**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to: only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent.

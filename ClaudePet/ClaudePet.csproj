@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- nur für das Tray-Symbol (NotifyIcon); die Oberfläche bleibt WPF -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ClaudePet</RootNamespace>
+    <AssemblyName>ClaudePet</AssemblyName>
+    <StartupObject>ClaudePet.Program</StartupObject>
+    <ApplicationIcon>crab.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF kennt kein SetHighDpiMode: PerMonitorV2 kommt aus dem Manifest, die WinForms-Warnung (nur Tray-Symbol) trifft hier nicht zu -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WinForms-Namespaces nicht global öffnen: sonst werden Application, Button, Color usw. doppeldeutig -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClaudePet.Shared\ClaudePet.Shared.csproj" />
+  </ItemGroup>
+
+</Project>
