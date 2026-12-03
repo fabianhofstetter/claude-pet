@@ -71,7 +71,7 @@ app.Run();
 static class Limits
 {
     public const int MaxConnections = 200;
-    public const int MaxConnectionsPerIp = 12;     // > MaxPlayers: Freunde im selben WLAN teilen eine Adresse
+    public const int MaxConnectionsPerIp = 20;     // > MaxPlayers: Freunde im selben WLAN teilen eine Adresse
     public const int MaxLobbies = 100;
     public const int MaxMessagesPerSecond = 40;    // die App schickt 10 Positionen pro Sekunde
     public const int MaxJoinsPerMinute = 20;       // je Adresse: Codes durchprobieren lohnt sich nicht
@@ -190,12 +190,15 @@ sealed class Client
     public string RejoinKey { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
     public string Name { get; set; } = "Krabbe";
     public string Color { get; set; } = "orange";
+    public string? Hat { get; set; }
     public Lobby? Lobby { get; set; }
     public long LastChat { get; set; } = long.MinValue / 2;
     public long LastEmote { get; set; } = long.MinValue / 2;
     public long LastList { get; set; } = long.MinValue / 2;
+    public long LastProfile { get; set; } = long.MinValue / 2;
+    public long LastInteract { get; set; } = long.MinValue / 2;
 
-    public PlayerInfo Info => new() { Id = Id, Name = Name, Color = Color };
+    public PlayerInfo Info => new() { Id = Id, Name = Name, Color = Color, Hat = Hat };
 
     public async Task SendAsync(NetMessage m)
     {
@@ -210,16 +213,19 @@ sealed class Client
         finally { _sendLock.Release(); }
     }
 
-    /// <summary>Wie <see cref="SendAsync"/>, lässt die Nachricht aber fallen, solange noch eine unterwegs ist: bei Positionen zählt nur die neueste.</summary>
-    public async Task SendLatestAsync(NetMessage m)
+    /// <summary>
+    /// Wie <see cref="SendAsync"/>, lässt die Nachricht aber fallen, solange noch eine unterwegs ist: bei Positionen zählt nur die neueste.
+    /// Schon serialisiert, damit das Verteilen an viele Spieler nur einmal serialisiert.
+    /// </summary>
+    public async Task SendLatestAsync(byte[] bytes)
     {
         if (!await _sendLock.WaitAsync(0)) return;
         try
         {
             if (_ws.State == WebSocketState.Open)
-                await _ws.SendAsync(Encoding.UTF8.GetBytes(Protocol.Serialize(m)), WebSocketMessageType.Text, true, CancellationToken.None);
+                await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None);
         }
-        catch (Exception e) when (e is WebSocketException or ObjectDisposedException) { } // niemand wartet darauf: nichts darf durchrutschen
+        catch (Exception e) when (e is WebSocketException or ObjectDisposedException) { }
         finally { _sendLock.Release(); }
     }
 
@@ -294,6 +300,8 @@ sealed class LobbyManager
             case MessageTypes.Poke: await PokeAsync(c, m); break;
             case MessageTypes.Emote: await EmoteAsync(c, m); break;
             case MessageTypes.List: await ListAsync(c); break;
+            case MessageTypes.Profile: await ProfileAsync(c, m); break;
+            case MessageTypes.Interact: await InteractAsync(c, m); break;
         }
     }
 
@@ -302,6 +310,7 @@ sealed class LobbyManager
         await LeaveAsync(c);
         c.Name = Protocol.SanitizeName(m.Name);
         c.Color = Protocol.SanitizeColor(m.Color);
+        c.Hat = Protocol.SanitizeHat(m.Hat);
 
         Lobby? lobby = null;
         lock (_gate)
@@ -339,6 +348,7 @@ sealed class LobbyManager
         await LeaveAsync(c);
         c.Name = Protocol.SanitizeName(m.Name);
         c.Color = Protocol.SanitizeColor(m.Color);
+        c.Hat = Protocol.SanitizeHat(m.Hat);
 
         string? error = null;
         Lobby? lobby;
@@ -388,7 +398,7 @@ sealed class LobbyManager
             Type = MessageTypes.Joined, Code = lobby.Code, Id = c.Id, Rejoin = c.RejoinKey,
             Players = others.Select(o => o.Info).ToList(),
         });
-        var announce = new NetMessage { Type = MessageTypes.PlayerJoined, Id = c.Id, Name = c.Name, Color = c.Color };
+        var announce = new NetMessage { Type = MessageTypes.PlayerJoined, Id = c.Id, Name = c.Name, Color = c.Color, Hat = c.Hat };
         foreach (var o in others) await o.SendAsync(announce);
     }
 
@@ -424,7 +434,8 @@ sealed class LobbyManager
             Anim = m.Anim is { Length: <= 16 } ? m.Anim : null,
         };
         // Nicht nacheinander warten: ein langsamer Empfänger hielte sonst die Positionen aller anderen auf.
-        foreach (var o in others) _ = o.SendLatestAsync(msg); // fängt selbst ab und staut nicht: ist ein Empfänger noch beschäftigt, fällt die Position weg
+        var bytes = Encoding.UTF8.GetBytes(Protocol.Serialize(msg)); // einmal für alle: bei 16 Spielern sonst 15 gleiche Serialisierungen je Meldung
+        foreach (var o in others) _ = o.SendLatestAsync(bytes); // fängt selbst ab und staut nicht: ist ein Empfänger noch beschäftigt, fällt die Position weg
         return Task.CompletedTask;
     }
 
@@ -467,6 +478,34 @@ sealed class LobbyManager
         c.LastEmote = now;
         var msg = new NetMessage { Type = MessageTypes.Emote, Id = c.Id, Anim = m.Anim };
         foreach (var o in Others(c)) await o.SendAsync(msg);
+    }
+
+    /// <summary>Name, Farbe oder Zubehör geändert: gilt ab jetzt auch für alle, die später beitreten (<see cref="Client.Info"/>).</summary>
+    private async Task ProfileAsync(Client c, NetMessage m)
+    {
+        long now = Environment.TickCount64;
+        if (c.Lobby == null || now - c.LastProfile < 400) return; // der Client bündelt Änderungen ohnehin (500 ms)
+        c.LastProfile = now;
+        c.Name = Protocol.SanitizeName(m.Name);
+        c.Color = Protocol.SanitizeColor(m.Color);
+        c.Hat = Protocol.SanitizeHat(m.Hat);
+        var msg = new NetMessage { Type = MessageTypes.Profile, Id = c.Id, Name = c.Name, Color = c.Color, Hat = c.Hat };
+        foreach (var o in Others(c)) await o.SendAsync(msg);
+    }
+
+    private async Task InteractAsync(Client c, NetMessage m)
+    {
+        long now = Environment.TickCount64;
+        if (!Protocol.Interactions.Contains(m.Anim) || now - c.LastInteract < 600) return;
+        c.LastInteract = now;
+        var msg = new NetMessage { Type = MessageTypes.Interacted, Id = c.Id, Text = c.Name, Anim = m.Anim };
+        if (m.Anim == "dance" && string.IsNullOrEmpty(m.TargetId))
+        {
+            foreach (var o in Others(c)) await o.SendAsync(msg); // Tanzen ohne Ziel: alle in der Lobby
+            return;
+        }
+        var target = Others(c).FirstOrDefault(o => o.Id == m.TargetId);
+        if (target != null) await target.SendAsync(msg);
     }
 
     /// <summary>Offene Lobbys mit freien Plätzen, die vollsten zuerst. Gastgeber ist, wer am längsten drin ist.</summary>

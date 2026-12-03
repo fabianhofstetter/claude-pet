@@ -14,6 +14,8 @@ public sealed class RemotePetWindow : PetWindow
 {
     private readonly LobbySession _session;
     private Border? _nameTag;
+    private readonly TextBlock _tagText;
+    private readonly Border _tagSwatch;
 
     private double _x, _targetX, _lift, _targetLift;
     private bool _hasState;
@@ -38,6 +40,22 @@ public sealed class RemotePetWindow : PetWindow
         _session = session;
         PlayerId = player.Id;
         Title = $"Claude Pet – {player.Name}";
+        SetHat(player.Hat);
+        _tagSwatch = new Border
+        {
+            Width = 9, Height = 9, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(PetColors.Main(player.Color)),
+            BorderBrush = Palette.InkBrush, BorderThickness = new Thickness(1.5),
+        };
+        _tagText = new TextBlock
+        {
+            Text = player.Name,
+            FontFamily = new FontFamily("Segoe UI"),
+            FontWeight = FontWeights.SemiBold,
+            FontSize = PixelType.Body, // wie der Fließtext der Fenster; 12 px war auf dem Desktop kaum zu lesen
+            Foreground = Palette.InkBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis, // ein langer Name darf das Schild nicht über das Fenster hinaus ziehen
+        };
 
         _nameTag = new Border
         {
@@ -47,27 +65,7 @@ public sealed class RemotePetWindow : PetWindow
             BorderThickness = new Thickness(2),
             Padding = new Thickness(5, 1, 6, 1),
             IsHitTestVisible = false,
-            Child = new DockPanel
-            {
-                Children =
-                {
-                    new Border
-                    {
-                        Width = 9, Height = 9, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
-                        Background = new SolidColorBrush(PetColors.Main(player.Color)),
-                        BorderBrush = Palette.InkBrush, BorderThickness = new Thickness(1.5),
-                    },
-                    new TextBlock
-                    {
-                        Text = player.Name,
-                        FontFamily = new FontFamily("Segoe UI"),
-                        FontWeight = FontWeights.SemiBold,
-                        FontSize = PixelType.Body, // wie der Fließtext der Fenster; 12 px war auf dem Desktop kaum zu lesen
-                        Foreground = Palette.InkBrush,
-                        TextTrimming = TextTrimming.CharacterEllipsis, // ein langer Name darf das Schild nicht über das Fenster hinaus ziehen
-                    },
-                },
-            },
+            Child = new DockPanel { Children = { _tagSwatch, _tagText } },
         };
         Root.Children.Add(_nameTag);
         LayoutOverlays();
@@ -87,6 +85,16 @@ public sealed class RemotePetWindow : PetWindow
             e.Handled = true;
         };
         Crab.MouseMove += OnMouseMove;
+        // Rechtsklick: dieselben Aktionen wie in der Spielerliste des Lobby-Fensters (siehe LobbySession.PlayerMenu).
+        Crab.ContextMenu = new ContextMenu();
+        PixelTheme.Apply(Crab.ContextMenu);
+        Crab.ContextMenuOpening += (_, e) =>
+        {
+            _pressed = false;
+            Crab.ContextMenu.Items.Clear();
+            PixelMenu.Fill(Crab.ContextMenu.Items, _session.PlayerMenu(PlayerId));
+            if (Crab.ContextMenu.Items.Count == 0) e.Handled = true;
+        };
         Crab.MouseLeftButtonUp += (_, e) =>
         {
             bool wasDragging = _dragging;
@@ -116,6 +124,29 @@ public sealed class RemotePetWindow : PetWindow
             Canvas.SetTop(_nameTag, Height - CrabHeight - s.Height - 2);
         }
         base.LayoutOverlays();
+    }
+
+    /// <summary>Name, Farbe oder Zubehör des Besitzers haben sich geändert.</summary>
+    public void ApplyProfile(PlayerInfo p)
+    {
+        Title = $"Claude Pet – {p.Name}";
+        SetColor(p.Color);
+        SetHat(p.Hat);
+        _tagText.Text = p.Name;
+        _tagSwatch.Background = new SolidColorBrush(PetColors.Main(p.Color));
+        LayoutOverlays();
+    }
+
+    /// <summary>Aktion aus dem Menü: "pet", "poke" oder eine Aktion aus <see cref="Protocol.Interactions"/>.</summary>
+    public void Do(string key)
+    {
+        LastPet = Now; // wer gerade etwas mit ihr macht, will nicht, dass sie wegläuft
+        switch (key)
+        {
+            case "pet": Pet(); break;
+            case "poke": _session.SendPoke(PlayerId); break;
+            default: if (_session.SendInteract(PlayerId, key)) SpawnHeart(); break; // sofortiges Feedback; die Wirkung zeigt der Besitzer
+        }
     }
 
     public void ApplyState(NetMessage m)
@@ -157,7 +188,7 @@ public sealed class RemotePetWindow : PetWindow
             UpdateEffects(dt);
             return;
         }
-        if (DodgeTarget(now, _x, _lift, minX, maxX, _hasState && _lift < 1 && !_pressed) is double dodgeTo)
+        if (DodgeTarget(now, _x, _lift, minX, maxX, _hasState && _lift < 1 && !_pressed && !Crab.ContextMenu.IsOpen) is double dodgeTo)
         {
             _dodge = dodgeTo - _targetX;
             _dodgeUntil = now + 3;

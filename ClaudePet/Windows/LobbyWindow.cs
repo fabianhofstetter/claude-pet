@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -32,8 +33,11 @@ public sealed class LobbyWindow : Window
         PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 3);
         return img;
     }
-    private readonly StackPanel _swatches = new() { Orientation = Orientation.Horizontal };
+    private readonly WrapPanel _swatches = new(), _hats = new(); // zehn Farben passen nicht in eine Zeile
+    private TextBlock _identityIntro = null!;
+    private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new();
+    private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(210), Focusable = false };
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn;
     private readonly StackPanel _outPanel = new(), _inPanel = new(), _playerList = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
@@ -95,9 +99,10 @@ public sealed class LobbyWindow : Window
         head.Children.Add(title);
         root.Children.Add(head);
 
-        // Name und Farbe sind in einer Lobby fest: dort verschwinden sie, statt ausgegraut im Weg zu stehen.
+        // Name, Farbe und Zubehör lassen sich auch in der Lobby ändern: die anderen sehen es gleich.
         root.Children.Add(_identityPanel);
-        _identityPanel.Children.Add(PixelType.Hint("In einer Lobby treffen sich Freunde: Mit einer Einladung laufen eure Krabben gegenseitig über eure Bildschirme."));
+        _identityIntro = PixelType.Hint("In einer Lobby treffen sich Freunde: Mit einer Einladung laufen eure Krabben gegenseitig über eure Bildschirme.");
+        _identityPanel.Children.Add(_identityIntro);
         // Name und Farbe sind schon gewählt (die Vorschau oben zeigt die Farbe): als eine Zeile "Du bist …" mit Ändern,
         // Feld und Farbfelder erst auf Wunsch. So steht beim Öffnen die Entscheidung im Vordergrund, nicht ein Formular.
         // Das Tippen für Freunde freizugeben wird erst in der Lobby gefragt, nicht vor dem Beitreten; bis dahin bleibt es aus.
@@ -105,6 +110,10 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetName(_name, "Dein Name");
         _nameRun.Text = Protocol.SanitizeName(settings.Name);
         _name.TextChanged += (_, _) => _nameRun.Text = Protocol.SanitizeName(_name.Text);
+        _appliedName = Protocol.SanitizeName(settings.Name);
+        // Enter und Verlassen des Feldes übernehmen den Namen: nicht bei jedem Buchstaben, sonst sähen die anderen halbe Namen.
+        _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; ApplyIdentity(); } };
+        _name.LostFocus += (_, _) => ApplyIdentity();
 
         var who = new TextBlock
         {
@@ -113,7 +122,7 @@ public sealed class LobbyWindow : Window
         who.Inlines.Add(new Run("Du bist "));
         who.Inlines.Add(_nameRun);
         _editBtn = new Button { Content = EditLabel, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 0, 0) };
-        AutomationProperties.SetName(_editBtn, "Name und Farbe deiner Krabbe ändern");
+        AutomationProperties.SetName(_editBtn, "Name, Farbe und Zubehör deiner Krabbe ändern");
         DockPanel.SetDock(_editBtn, Dock.Right);
         _editBtn.Click += (_, _) => SetEditing(_editPanel.Visibility != Visibility.Visible);
         var whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -126,8 +135,11 @@ public sealed class LobbyWindow : Window
         _editPanel.Children.Add(PixelType.Hint("So sehen dich die anderen in der Lobby.", new Thickness(0, 0, 0, 4)));
         _editPanel.Children.Add(_name);
         _editPanel.Children.Add(_swatches);
+        _editPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
+        _editPanel.Children.Add(_hats);
         _identityPanel.Children.Add(_editPanel);
         BuildSwatches();
+        BuildHats();
         // Beim ersten Mal steht das Feld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
         if (!settings.NameChosen)
         {
@@ -251,7 +263,9 @@ public sealed class LobbyWindow : Window
 
         _playersHeader = Label("");
         _playersBlock.Children.Add(_playersHeader);
-        _playersBlock.Children.Add(_playerList);
+        // Bei bis zu 16 Spielern scrollt die Liste, statt das Fenster über den Bildschirm wachsen zu lassen.
+        _playerScroll.Content = _playerList;
+        _playersBlock.Children.Add(_playerScroll);
 
         // Chat: die Zeile erscheint als Sprechblase über deiner Krabbe, bei allen in der Lobby.
         _talkBlock.Children.Add(Label("Etwas sagen"));
@@ -288,8 +302,11 @@ public sealed class LobbyWindow : Window
             else if (!_session.SendMock()) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
         };
         emoteRow.Children.Add(mock);
+        var dance = new Button { Content = "Alle tanzen", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+        dance.Click += (_, _) => { if (!_session.SendDance()) Announce("Nicht so schnell.", isError: true, clearAfter: true); };
+        emoteRow.Children.Add(dance);
         _talkBlock.Children.Add(emoteRow);
-        _talkBlock.Children.Add(PixelType.Hint("Doppelklick auf eine fremde Krabbe zwickt sie.", new Thickness(0, 2, 0, 0)));
+        _talkBlock.Children.Add(PixelType.Hint("Rechtsklick auf eine fremde Krabbe zeigt, was du mit ihr machen kannst. Doppelklick zwickt sie.", new Thickness(0, 2, 0, 0)));
 
         _shareBlock = ShareBlock();
 
@@ -300,7 +317,6 @@ public sealed class LobbyWindow : Window
         var leaveRow = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
         DockPanel.SetDock(leave, Dock.Right);
         leaveRow.Children.Add(leave);
-        leaveRow.Children.Add(PixelType.Hint("Name und Farbe ändern geht nur außerhalb einer Lobby."));
         _leaveRow = leaveRow;
         ArrangeIn(friends: false);
         root.Children.Add(_inPanel);
@@ -346,8 +362,19 @@ public sealed class LobbyWindow : Window
     {
         _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         _editBtn.Content = on ? DoneLabel : EditLabel;
+        _playersBlock.Visibility = on ? Visibility.Collapsed : Visibility.Visible; // Liste und Titel zugeklappt, sonst wächst das Fenster über den Bildschirm hinaus
         if (on) { _name.Focus(); _name.SelectAll(); }
-        else _editBtn.Focus();
+        else { ApplyIdentity(); _editBtn.Focus(); }
+    }
+
+    /// <summary>Neuer Name: speichern und, in einer Lobby, den anderen sagen. Farbe und Zubehör gehen sofort, siehe BuildSwatches und BuildHats.</summary>
+    private void ApplyIdentity()
+    {
+        var name = Protocol.SanitizeName(_name.Text);
+        if (name == _appliedName) return;
+        _appliedName = name;
+        SaveInputs();
+        if (_session.InLobby) _session.SendProfile();
     }
 
     private StackPanel ShareBlock()
@@ -568,7 +595,7 @@ public sealed class LobbyWindow : Window
         var pose = _session.LastError != null ? new CrabPose(Eyes: Eyes.Closed)
             : _session.Reconnecting ? new CrabPose(Eyes: Eyes.Sleep)
             : new CrabPose(Eyes: Eyes.Happy, Cheeks: true, Arms: _cheerFrame ? Arms.Down : Arms.Up, Bob: _cheerFrame ? 1 : 0);
-        _preview.Source = SpriteRenderer.Create(CrabSprites.Compose(pose), PetColors.Palette(_settings.Color));
+        _preview.Source = SpriteRenderer.Create(CrabSprites.Compose(pose, _settings.Hat), PetColors.Palette(_settings.Color));
     }
 
     /// <summary>Farbfelder als Radiogruppe: Pfeiltasten wechseln, jedes Feld hat einen Namen, die Auswahl zeigt Ring und Häkchen.</summary>
@@ -583,20 +610,50 @@ public sealed class LobbyWindow : Window
             {
                 GroupName = "crab-color", Style = style, Background = new SolidColorBrush(c.Main),
                 IsChecked = key == _settings.Color, ToolTip = c.Label,
-                Margin = new Thickness(0, 4, 10, 0),
+                Margin = new Thickness(0, 4, 6, 0),
             };
             AutomationProperties.SetName(b, "Farbe " + c.Label); // die Gruppe hat sonst keinen Namen: "Farbe Orange", nicht nur "Orange"
             b.Checked += (_, _) =>
             {
-                if (_session.InLobby || key == _settings.Color) return; // Farbe nur außerhalb einer Lobby ändern
+                if (key == _settings.Color) return;
                 _settings.Color = key;
                 _settings.Save();
                 _colorChanged();
                 DrawPreview();
+                BuildHats(); // die Vorschauen des Zubehörs tragen die neue Farbe
+                _session.SendProfile(); // in einer Lobby sehen es die anderen gleich
             };
             _swatches.Children.Add(b);
         }
         DrawPreview();
+    }
+
+    /// <summary>Zubehör als Radiogruppe wie die Farben; jedes Feld zeigt die eigene Krabbe damit, "Keins" ohne.</summary>
+    private void BuildHats()
+    {
+        _hats.Children.Clear();
+        var style = (Style)FindResource("Swatch");
+        foreach (var (key, label) in new (string? Key, string Label)[] { (null, "Keins"), ("hut", "Zylinder"), ("brille", "Sonnenbrille"), ("schleife", "Schleife") })
+        {
+            var brush = new ImageBrush(SpriteRenderer.Create(CrabSprites.Compose(new CrabPose(), key), PetColors.Palette(_settings.Color))) { Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.NearestNeighbor);
+            var b = new RadioButton
+            {
+                GroupName = "crab-hat", Style = style, Background = brush, IsChecked = key == _settings.Hat, ToolTip = label,
+                Margin = new Thickness(0, 4, 6, 0),
+            };
+            AutomationProperties.SetName(b, "Zubehör " + label);
+            b.Checked += (_, _) =>
+            {
+                if (key == _settings.Hat) return;
+                _settings.Hat = key;
+                _settings.Save();
+                _colorChanged();
+                DrawPreview();
+                _session.SendProfile();
+            };
+            _hats.Children.Add(b);
+        }
     }
 
     private const string ConnectText = "Verbinde mit dem Server …", ReconnectText = "Verbindung verloren, verbinde neu …";
@@ -608,7 +665,7 @@ public sealed class LobbyWindow : Window
         bool inLobby = _session.InLobby;
         _outPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
         _inPanel.Visibility = inLobby ? Visibility.Visible : Visibility.Collapsed;
-        _identityPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
+        _identityIntro.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
         _joinBtn.IsEnabled = !_session.Busy;
         _createBtn.IsEnabled = !_session.Busy && ServerKnown;
 
@@ -631,8 +688,8 @@ public sealed class LobbyWindow : Window
             // Ohne Verbindung wissen wir nicht, wer da ist: keine Zahl und kein "Noch niemand da", die beides falsch behaupteten.
             _playersHeader.Text = _session.Reconnecting ? "Spieler" : $"Spieler ({count}/{Protocol.MaxPlayers})";
             _playerList.Children.Clear();
-            _playerList.Children.Add(PlayerRow(_settings.Name + " (du)", _settings.Color));
-            foreach (var p in _session.Players) _playerList.Children.Add(PlayerRow(p.Name, p.Color));
+            _playerList.Children.Add(PlayerRow(_settings.Name + " (du)", _settings.Color, _settings.Hat, null));
+            foreach (var p in _session.Players) _playerList.Children.Add(PlayerRow(p.Name, p.Color, p.Hat, p.Id));
             if (_session.Reconnecting)
                 _playerList.Children.Add(PixelType.Hint("Die anderen sind gleich wieder da, sobald die Verbindung steht.", new Thickness(0, 6, 0, 0)));
             else if (_session.Players.Count == 0)
@@ -731,25 +788,46 @@ public sealed class LobbyWindow : Window
     }
 
     /// <summary>Spielerzeile mit der Mini-Krabbe in der Farbe des Spielers statt eines bunten Quadrats.</summary>
-    private UIElement PlayerRow(string name, string color)
+    /// <param name="id">Id des Spielers; bei einem selbst null: für sich gibt es kein Aktionsmenü.</param>
+    private UIElement PlayerRow(string name, string color, string? hat, string? id)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-        row.Children.Add(MiniCrab(color));
-        row.Children.Add(new TextBlock
+        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        if (id != null)
+        {
+            // Dieselben Aktionen wie der Rechtsklick auf die Krabbe, aber auch per Tastatur erreichbar.
+            var actions = new Button { Content = "Aktionen", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 6, 0) };
+            AutomationProperties.SetName(actions, $"Aktionen für {name}");
+            actions.Click += (_, _) =>
+            {
+                var items = _session.PlayerMenu(id);
+                if (items.Count == 0) return;
+                var menu = new ContextMenu { PlacementTarget = actions, Placement = PlacementMode.Bottom };
+                PixelTheme.Apply(menu);
+                PixelMenu.Fill(menu.Items, items);
+                menu.IsOpen = true;
+            };
+            DockPanel.SetDock(actions, Dock.Right);
+            row.Children.Add(actions);
+        }
+        var who = new StackPanel { Orientation = Orientation.Horizontal };
+        who.Children.Add(MiniCrab(color, hat));
+        who.Children.Add(new TextBlock
         {
             Text = name, Margin = new Thickness(10, 0, 0, 0), FontSize = PixelType.Body, Foreground = Ink,
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = PixelType.Scaled(250),
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = PixelType.Scaled(id == null ? 250 : 170),
         });
+        row.Children.Add(who);
         return row;
     }
 
-    private Image MiniCrab(string color)
+    private Image MiniCrab(string color, string? hat)
     {
-        if (!_miniCrabs.TryGetValue(color, out var src))
+        var key = color + "/" + hat;
+        if (!_miniCrabs.TryGetValue(key, out var src))
         {
-            var bmp = SpriteRenderer.Create(CrabSprites.Compose(new CrabPose()), PetColors.Palette(color));
+            var bmp = SpriteRenderer.Create(CrabSprites.Compose(new CrabPose(), hat), PetColors.Palette(color));
             bmp.Freeze();
-            _miniCrabs[color] = src = bmp;
+            _miniCrabs[key] = src = bmp;
         }
         var img = new Image { Source = src };
         PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 2);

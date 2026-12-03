@@ -40,7 +40,7 @@ public static class CrabSprites
     public const int W = InnerW + 2 * Pad;
     public const int H = InnerH + 2 * Pad;
 
-    public static char[,] Compose(CrabPose p) => Outline(ComposeBody(p), Pad);
+    public static char[,] Compose(CrabPose p, string? hat = null) => Outline(ComposeBody(p, hat), Pad);
 
     /// <summary>Legt um jedes gefüllte Pixel (4er-Nachbarschaft) eine 1 Pixel breite Kontur 'K' und vergrößert das Raster um pad.</summary>
     public static char[,] Outline(char[,] src, int pad)
@@ -66,7 +66,7 @@ public static class CrabSprites
         return o;
     }
 
-    private static char[,] ComposeBody(CrabPose p)
+    private static char[,] ComposeBody(CrabPose p, string? hat)
     {
         var g = new char[InnerW, InnerH];
         for (int x = 0; x < InnerW; x++)
@@ -127,6 +127,26 @@ public static class CrabSprites
             int l = 6 + p.Look, r = 13 + p.Look;
             Rect(g, l - 3, ey + 2, l - 2, ey + 2, 'P');
             Rect(g, r + 2, ey + 2, r + 3, ey + 2, 'P');
+        }
+
+        // Zubehör sitzt über allem und folgt dem Wippen (by0) und dem Blick.
+        switch (hat)
+        {
+            case "hut": // Zylinder mit Band, zwischen den hochgereckten Scheren
+                Rect(g, 5, by0 - 1, 14, by0 - 1, 'T');
+                Rect(g, 7, by0 - 4, 12, by0 - 2, 'T');
+                Rect(g, 7, by0 - 2, 12, by0 - 2, 'H');
+                break;
+            case "brille": // Sonnenbrille: deckt die Augen
+                Rect(g, 5 + p.Look, ey, 8 + p.Look, ey + 1, 'D');
+                Rect(g, 11 + p.Look, ey, 14 + p.Look, ey + 1, 'D');
+                Rect(g, 9 + p.Look, ey, 10 + p.Look, ey, 'D');
+                break;
+            case "schleife": // Schleife links oben auf dem Körper
+                Rect(g, 4, by0 - 2, 5, by0 - 2, 'H');
+                Rect(g, 7, by0 - 2, 8, by0 - 2, 'H');
+                Rect(g, 4, by0 - 1, 8, by0 - 1, 'H');
+                break;
         }
         return g;
     }

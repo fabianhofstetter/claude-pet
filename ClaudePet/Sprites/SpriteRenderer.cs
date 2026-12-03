@@ -14,6 +14,10 @@ public static class PetColors
         ("green",  "Grün",   Hex("#6CC57C"), Hex("#479A57")),
         ("purple", "Lila",   Hex("#A47BE0"), Hex("#7C55B8")),
         ("yellow", "Gelb",   Hex("#F2C14E"), Hex("#C7972A")),
+        ("red",    "Rot",    Hex("#E5484D"), Hex("#B93338")),
+        ("teal",   "Türkis", Hex("#3FB5AE"), Hex("#2A8A84")),
+        ("white",  "Weiß",   Hex("#F0EDE6"), Hex("#C9C4B8")),
+        ("gray",   "Grau",   Hex("#6E6E7E"), Hex("#4D4D5B")),
     };
 
     public static Dictionary<char, Color> Palette(string colorKey)
@@ -28,6 +32,7 @@ public static class PetColors
             ['P'] = Hex("#FF9EB8"),
             ['H'] = Hex("#FF5C82"),
             ['Z'] = Hex("#8FA8FF"),
+            ['T'] = Hex("#3A3547"), // Zylinder
             ['K'] = Hex("#2B1F1A"), // Kontur: dunkles Braun, hält die Silhouette auf jedem Hintergrund
         };
     }

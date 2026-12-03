@@ -44,19 +44,19 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
 ## Lobby mit Freunden
-Mit einer Lobby laufen eure Krabben gegenseitig über eure Bildschirme (bis zu 8 Spieler).
+Mit einer Lobby laufen eure Krabben gegenseitig über eure Bildschirme (bis zu 16 Spieler).
 
 Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**: Die Adresse kommt mit der ersten Einladung eines Freundes und bleibt dann gespeichert. Wer niemanden mit Server kennt, betreibt einen eigenen (siehe [Eigener Lobby-Server](#eigener-lobby-server)). Alles andere an der Krabbe geht auch ohne.
 
 1. **Lobby öffnen:** Rechtsklick auf die Krabbe → **Lobby …** → **Neue Lobby erstellen**.
 2. **Freunde einladen:** **Einladung kopieren** (im Lobby-Fenster oder im Rechtsklick-Menü) und verschicken. Der kopierte Text sagt, wo es die App gibt und was man einfügt; in der letzten Zeile steht `CODE@wss://server/ws`.
-3. **Beitreten:** Deine Freunde fügen die Einladung im Lobby-Fenster ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, steht sie beim Öffnen des Lobby-Fensters bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
+3. **Beitreten:** Deine Freunde fügen die Einladung im Lobby-Fenster ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, fragt die Krabbe von selbst in einer Sprechblase, ob du beitreten willst (nur wenn sie gerade nichts anderes sagt und du in keiner Lobby bist); im Lobby-Fenster steht sie außerdem bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
 
-**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
+**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
 **Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden, stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
 
-Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
+Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby: Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
 
 Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
 
@@ -68,6 +68,7 @@ Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
 - Später schaltest du das unter Rechtsklick → **Tippen** → *Auf Tippen reagieren* um. Ausgeschaltet hängt die App den Hook komplett aus. Solange du nicht geantwortet hast, steht der Schalter auf aus.
 - Der **Zähler** ist ein eigener Schalter: Er zeigt sich nur nach einer längeren Tipp-Pause, höchstens alle 20 Sekunden.
 - In einer Lobby sehen Freunde standardmäßig **nicht**, wann du tippst. Erlauben kannst du das in der Lobby oder unter **Tippen**.
+- **Zwischenablage:** Solange du in keiner Lobby bist, prüft die Krabbe alle paar Sekunden, ob sich die Zwischenablage geändert hat, und liest dann nur nach, ob dort eine Claude-Pet-Einladung steht. Der Inhalt wird nicht gespeichert und nirgends hingeschickt; nur bei einem Treffer fragt sie, ob du beitreten willst.
 
 ## Barrierefreiheit
 - Ist in Windows *Animationen* ausgeschaltet, gilt automatisch der Ruhig-Modus.
@@ -92,7 +93,7 @@ Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Al
 
 | Grenze | Wert |
 |---|---|
-| Verbindungen je Internetanschluss | 12 |
+| Verbindungen je Internetanschluss | 20 |
 | Verbindungen insgesamt | 200 |
 | Lobbys (leere weichen neuen nach 2 Minuten oder früher) | 100 |
 | Nachrichten je Verbindung | 40 pro Sekunde |
@@ -142,4 +143,4 @@ Releases are built from this repository by GitHub Actions (`.github/workflows/re
 - Committers and reviewers: [fabianhofstetter](https://github.com/fabianhofstetter)
 - Approvers: [fabianhofstetter](https://github.com/fabianhofstetter)
 
-**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to: only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent.
+**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to: only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. While you are not in a lobby the program checks the clipboard for a Claude Pet invitation; the clipboard content is neither stored nor sent anywhere.

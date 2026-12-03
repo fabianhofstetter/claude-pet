@@ -12,7 +12,7 @@ namespace ClaudePet.Windows;
 /// <summary>Die eigene Krabbe: läuft herum, lässt sich streicheln, reagiert aufs Tippen, kann hochgehoben werden.</summary>
 public sealed class LocalPetWindow : PetWindow
 {
-    private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing }
+    private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing, Dance }
 
     // Rundgang beim ersten Start: die Krabbe sagt, was man mit ihr machen kann, und wartet jeweils, bis man es probiert hat.
     private enum Tour { Off, Stroke, Color, Lift, Typing, Menu }
@@ -73,6 +73,7 @@ public sealed class LocalPetWindow : PetWindow
         _settings = settings;
         _session = session;
         Title = "Claude Pet";
+        SetHat(settings.Hat);
 
         // Wohnt dort, wo sie zuletzt war; ist der Monitor weg, auf dem Hauptmonitor.
         SetMonitor(Native.MonitorByName(settings.Monitor) ?? Native.Primary());
@@ -130,17 +131,24 @@ public sealed class LocalPetWindow : PetWindow
             // Dieselben Ausnahmen wie beim Umsetzen, dazu eine Pause: Zwicken soll necken, nicht den Bildschirm zuspammen.
             if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || Now - _lastPoked < 1.5) return;
             _lastPoked = Now;
-            Interact();
-            _dodging = false;
-            _vx = 0;
-            if (!Calm) // Ruhig: kein Hüpfer, den jemand anders auslöst, nur die Blase
-            {
-                _vy = -Math.Min(700, 900 * PxDip / 5); // kleiner Hüpfer, bei kleiner Krabbe kleiner
-                Enter(State.Falling, double.MaxValue);
-            }
+            Hop();
             string[] says = { "Au!", "Hey!", "Lass das!", "Aua, {0}!", "Na warte, {0}!", "Das kitzelt!" };
             ShowBubble(string.Format(says[Rnd.Next(says.Length)], name), 2.5);
         };
+        _session.InteractedBy += (name, key) =>
+        {
+            // Dieselben Ausnahmen und dieselbe Pause wie beim Zwicken: Aktionen sollen necken, nicht den Bildschirm zuspammen.
+            if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || Now - _lastPoked < 1.5) return;
+            _lastPoked = Now;
+            switch (key)
+            {
+                case "dance": StartDance(); ShowBubble($"{name} will tanzen!", 3); break;
+                case "highfive": Hop(); ShowBubble($"High-Five von {name}!", 2.5); break;
+                case "hug": Pet(); ShowBubble($"{name} umarmt dich!", 3); break;
+                case "tickle": Hop(); ShowBubble($"Hihi, {name}, das kitzelt!", 2.5); break;
+            }
+        };
+        _session.Danced += () => { StartDance(); ShowBubble("Los, tanzen wir!", 2.5); };
         _session.Said += text => ShowBubble(text, 5);
         _session.Emoted += PlayEmote;
         _session.Error += msg =>
@@ -305,6 +313,10 @@ public sealed class LocalPetWindow : PetWindow
             case State.Landing:
                 if (now > _stateUntil) Enter(State.Idle, now + 2);
                 break;
+
+            case State.Dance:
+                if (now > _stateUntil) Enter(State.Idle, now + 2);
+                break;
         }
 
         _x = Math.Clamp(_x, minX, Math.Max(minX, maxX));
@@ -312,6 +324,7 @@ public sealed class LocalPetWindow : PetWindow
 
         UpdateTour(now);
         UpdateCounter(now);
+        WatchClipboard(now);
         if (_helpBadge != null)
         {
             var want = BubbleBusy ? Visibility.Hidden : Visibility.Visible;
@@ -326,12 +339,45 @@ public sealed class LocalPetWindow : PetWindow
 
         if (_session.InLobby && now > _nextNetSend)
         {
-            _nextNetSend = now + 0.1;
+            _nextNetSend = now + (_session.Players.Count > 7 ? 0.16 : 0.1); // bei vielen Gästen seltener: jeder bekommt sonst bis zu 150 Zustände je Sekunde
             double xNorm = maxX > minX ? (_x - minX) / (maxX - minX) : 0;
             // Ohne Freigabe geht nur die Pose ohne Tipp-Scheren ins Netz: Freunde sehen nicht, wann man tippt.
             var sent = _settings.ShareTyping ? pose : basePose;
             _session.SendState(xNorm, _lift / wa.Height, _facing, sent.Encode(), AnimName);
         }
+    }
+
+    // ---------- Einladung in der Zwischenablage ----------
+
+    private uint _clipVersion;
+    private double _nextClipCheck = Now + 5; // nicht mitten in den Start: die Krabbe soll erst da sein
+
+    /// <summary>
+    /// Kopiert jemand eine Einladung, fragt die Krabbe, ob sie beitreten soll. Geprüft wird alle 1,5 s nur der Zähler der Zwischenablage;
+    /// den Inhalt liest die App erst, wenn sich etwas geändert hat, und nur, um das Muster zu prüfen (siehe <see cref="Invite.FromClipboard"/>).
+    /// </summary>
+    private void WatchClipboard(double now)
+    {
+        if (now < _nextClipCheck) return;
+        _nextClipCheck = now + 1.5;
+        uint version = Native.ClipboardVersion();
+        if (version == _clipVersion) return;
+        if (_session.InLobby) { _clipVersion = version; return; } // die eigene Einladung ("kopieren") ist keine Frage wert
+        // Gerade ungelegen (Rundgang, offene Frage, Menü, versteckt, in der Luft): beim nächsten Takt nochmal, die Einladung läuft nicht weg.
+        if (_session.Busy || _tour != Tour.Off || _typingUndecided || BubbleHoldsPet || !IsVisible || Crab.ContextMenu.IsOpen
+            || _state is State.Held or State.Falling) return;
+        _clipVersion = version;
+        var invite = Invite.FromClipboard(serverKnown: !string.IsNullOrWhiteSpace(_settings.ServerUrl));
+        if (invite == null) return;
+        var (code, server) = Invite.Parse(invite);
+        Interact();
+        ShowChoice("In der Zwischenablage liegt eine Einladung. Lobby beitreten?", "Beitreten", "Nein danke", answer =>
+        {
+            if (answer != true) return;
+            // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen: das Lobby-Fenster hat das Feld offen und die Einladung schon drin.
+            if (!_settings.NameChosen) OpenLobbyWindow();
+            else _ = _session.JoinAsync(code, server);
+        }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Beitreten.");
     }
 
     private string AnimName => _state switch
@@ -370,6 +416,10 @@ public sealed class LocalPetWindow : PetWindow
                 break;
             case State.Landing:
                 p = p with { Squash = true, Eyes = Eyes.Closed };
+                break;
+            case State.Dance:
+                int step = (int)(now * 4) % 4;
+                p = p with { Eyes = Eyes.Happy, Cheeks = true, Bob = step % 2, Legs = step % 2 + 1, Arms = step switch { 0 => Arms.LeftUp, 2 => Arms.RightUp, _ => Arms.Up } };
                 break;
         }
 
@@ -520,6 +570,26 @@ public sealed class LocalPetWindow : PetWindow
     {
         if (_tour != Tour.Typing) return;
         if (_lateAsk) EndTour(); else NextTourStep(1.5);
+    }
+
+    /// <summary>Kleiner Hüpfer, den jemand anders auslöst (Zwicken, High-Five, Kitzeln). Ruhig: nur die Blase, kein Hüpfer.</summary>
+    private void Hop()
+    {
+        Interact();
+        _dodging = false;
+        _vx = 0;
+        if (Calm) return;
+        _vy = -Math.Min(700, 900 * PxDip / 5); // bei kleiner Krabbe kleiner
+        Enter(State.Falling, double.MaxValue);
+    }
+
+    /// <summary>Tanzt 6 s: Scheren und Beine wechseln im Takt, die anderen sehen es über die Pose. Ruhig und gehalten: kein Tanz.</summary>
+    private void StartDance()
+    {
+        Interact();
+        if (Calm || _state is State.Held or State.Falling) return;
+        _dodging = false;
+        Enter(State.Dance, Now + 6);
     }
 
     private void Pet()
@@ -692,6 +762,7 @@ public sealed class LocalPetWindow : PetWindow
         {
             items.Insert(1, MenuEntry.Item("Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }));
             var emotes = EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))).ToList();
+            emotes.Add(MenuEntry.Item("Alle tanzen", () => _session.SendDance()));
             emotes.Add(MenuEntry.Item("Letzten Satz nachäffen", () => _session.SendMock(), enabled: _session.LastHeard != null));
             items.Insert(2, MenuEntry.Group("Emote", emotes.ToArray()));
         }
@@ -869,7 +940,7 @@ public sealed class LocalPetWindow : PetWindow
             _lobbyWindow.Activate();
             return;
         }
-        _lobbyWindow = new LobbyWindow(_settings, _session, () => SetColor(_settings.Color));
+        _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); });
         Native.ShowCentered(_lobbyWindow, Monitor);
         _lobbyWindow.Activate();
     }

@@ -22,6 +22,10 @@ public static class MessageTypes
     public const string Emote = "emote";
     /// <summary>Offene Lobbys erfragen; geht auch ohne Lobby. Antwort: <see cref="Lobbies"/>.</summary>
     public const string List = "list";
+    /// <summary>Name, Farbe oder Zubehör der eigenen Krabbe ändern, auch in der Lobby. Geht als <see cref="Profile"/> mit Id an alle anderen.</summary>
+    public const string Profile = "profile";
+    /// <summary>Aktion für eine fremde Krabbe (Anim = Schlüssel aus <see cref="Protocol.Interactions"/>, TargetId); "dance" ohne Ziel gilt für alle.</summary>
+    public const string Interact = "interact";
 
     // Server -> Client
     public const string Joined = "joined";
@@ -31,6 +35,7 @@ public static class MessageTypes
     public const string Placed = "placed";
     public const string Poked = "poked";
     public const string Lobbies = "lobbies";
+    public const string Interacted = "interacted";
     public const string Error = "error";
 }
 
@@ -44,6 +49,8 @@ public sealed class NetMessage
     public string? Id { get; set; }
     public string? Name { get; set; }
     public string? Color { get; set; }
+    /// <summary>Zubehör aus <see cref="Protocol.Hats"/>; null = keins.</summary>
+    public string? Hat { get; set; }
     public string? TargetId { get; set; }
     public string? Anim { get; set; }
     /// <summary>Fehlertext bzw. Name des Streichlers.</summary>
@@ -79,11 +86,12 @@ public sealed class PlayerInfo
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Color { get; set; } = "orange";
+    public string? Hat { get; set; }
 }
 
 public static class Protocol
 {
-    public const int MaxPlayers = 8;
+    public const int MaxPlayers = 16;
     public const int MaxNameLength = 20;
     public const int CodeLength = 6;
     public const int MaxChatLength = 100;
@@ -97,7 +105,13 @@ public static class Protocol
     /// <summary>Erlaubte Emotes; der Server leitet nur diese weiter, die App kennt Bild und Text dazu.</summary>
     public static readonly string[] Emotes = { "herz", "lachen", "wut", "winken", "baeh", "gaehnen" };
 
-    public static readonly string[] Colors = { "orange", "blue", "pink", "green", "purple", "yellow" };
+    public static readonly string[] Colors = { "orange", "blue", "pink", "green", "purple", "yellow", "red", "teal", "white", "gray" };
+
+    /// <summary>Zubehör: Zylinder, Sonnenbrille, Schleife. Ältere Apps kennen es nicht und zeigen die Krabbe ohne.</summary>
+    public static readonly string[] Hats = { "hut", "brille", "schleife" };
+
+    /// <summary>Aktionen für fremde Krabben (Streicheln und Zwicken haben eigene Nachrichten); der Server leitet nur diese weiter.</summary>
+    public static readonly string[] Interactions = { "highfive", "hug", "tickle", "dance" };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -124,6 +138,8 @@ public static class Protocol
         var t = new string((text ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
         return t.Length > MaxChatLength ? t[..MaxChatLength] : t;
     }
+
+    public static string? SanitizeHat(string? hat) => Hats.Contains(hat) ? hat : null;
 
     public static string SanitizeColor(string? color) =>
         Colors.Contains(color) ? color! : "orange";

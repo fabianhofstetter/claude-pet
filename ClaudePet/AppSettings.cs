@@ -12,6 +12,8 @@ public sealed class AppSettings
     // Kein Windows-Login-Name als Vorgabe: Er würde sonst unbemerkt an fremde Lobbys gehen.
     public string Name { get; set; } = "Krabbe";
     public string Color { get; set; } = "orange";
+    /// <summary>Zubehör der Krabbe (hut, brille, schleife); null = keins.</summary>
+    public string? Hat { get; set; }
     /// <summary>true, sobald der Name beim Erstellen oder Beitreten bestätigt wurde: bis dahin steht das Namensfeld im Lobby-Fenster offen.</summary>
     public bool NameChosen { get; set; }
     /// <summary>
@@ -76,6 +78,7 @@ public sealed class AppSettings
             s = new AppSettings();
         }
         if (s.Scale is not (3 or 5 or 7)) s.Scale = 5;
+        s.Hat = ClaudePet.Shared.Protocol.SanitizeHat(s.Hat);
         s.ServerUrl = (s.ServerUrl ?? "").Trim();
         s._path = path;
         return s;

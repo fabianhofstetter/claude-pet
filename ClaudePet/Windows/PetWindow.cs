@@ -159,6 +159,15 @@ public class PetWindow : Window
         SourceInitialized += (_, _) => Native.MakeToolWindow(this);
     }
 
+    private string? _hat;
+
+    public void SetHat(string? hat)
+    {
+        if (hat == _hat) return;
+        _hat = hat;
+        _lastPose = null; // neu zeichnen
+    }
+
     public void SetColor(string colorKey)
     {
         ColorKey = colorKey;
@@ -295,7 +304,7 @@ public class PetWindow : Window
     {
         if (_lastPose == p) return;
         _lastPose = p;
-        SpriteRenderer.RenderInto(_bmp, CrabSprites.Compose(p), _palette);
+        SpriteRenderer.RenderInto(_bmp, CrabSprites.Compose(p, _hat), _palette);
     }
 
     /// <summary>Setzt das Fenster so, dass die Krabbe bei crabLeft steht, um lift DIP über dem Boden (beides relativ zum Monitor).</summary>
@@ -425,7 +434,7 @@ public class PetWindow : Window
         _bubbleLeftAtHide = 0;
         _choiceRow.Children.Clear();
         var style = (Style)FindResource("Swatch");
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 }; // 3 × 2 statt 5 + 1 Waise
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5 }; // 5 × 2 bei zehn Farben
         foreach (var c in PetColors.All)
         {
             var key = c.Key;

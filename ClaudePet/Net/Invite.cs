@@ -55,6 +55,22 @@ public static class Invite
         return serverKnown && last.Length == Protocol.CodeLength && last == last.ToUpperInvariant();
     }
 
+    /// <summary>
+    /// Liegt eine Einladung in der Zwischenablage? Gelesen wird nur, um das Muster zu prüfen; was nicht wie eine Einladung aussieht,
+    /// wird weder übernommen noch gespeichert. Der kurze Text, sonst null (auch wenn ein anderes Programm die Ablage gerade sperrt).
+    /// </summary>
+    public static string? FromClipboard(bool serverKnown)
+    {
+        string text;
+        try
+        {
+            if (!System.Windows.Clipboard.ContainsText()) return null;
+            text = System.Windows.Clipboard.GetText().Trim();
+        }
+        catch { return null; }
+        return LooksLikeInvite(text, serverKnown) ? Compact(text) : null;
+    }
+
     /// <summary>Aus einer Nachricht mit Einladung nur den kurzen Text: das steht dann im Feld statt der ganzen Nachricht.</summary>
     public static string Compact(string text)
     {

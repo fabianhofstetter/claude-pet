@@ -19,11 +19,11 @@ function Recv($ws, [int]$ms = 1500) {
 }
 function Check($name, $ok) { if ($ok) { "OK   $name" } else { "FAIL $name"; $script:fail++ } }
 
-# 1) 12 Verbindungen je Adresse erlaubt, die 13. bekommt einen Fehlertext
-$conns = 1..12 | % { Open "203.0.113.5" }
+# 1) 20 Verbindungen je Adresse erlaubt, die 21. bekommt einen Fehlertext
+$conns = 1..20 | % { Open "203.0.113.5" }
 $extra = Open "203.0.113.5"
 $r = Recv $extra
-Check "13. Verbindung abgewiesen: $r" ($r -like '*zu viele Krabben*')
+Check "21. Verbindung abgewiesen: $r" ($r -like '*zu viele Krabben*')
 # andere Adresse kommt weiter rein (Header vom lokalen Proxy wird geglaubt)
 $other = Open "198.51.100.7"
 Send $other '{"type":"create","name":"T","color":"orange"}'

@@ -11,7 +11,20 @@ public sealed class LobbySession
     private LobbyClient? _client;
     private bool _reconnecting;
 
-    public LobbySession(AppSettings settings) => _settings = settings;
+    // Mehrere Klicks auf Farben oder Tippen im Namensfeld gehen als eine Änderung raus: der Server lässt höchstens eine je 400 ms durch.
+    private readonly System.Windows.Threading.DispatcherTimer _profileTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly HashSet<string> _muted = new(); // nur für diesen Rechner ausgeblendet, bis man die Lobby verlässt
+
+    public LobbySession(AppSettings settings)
+    {
+        _settings = settings;
+        _profileTimer.Tick += (_, _) =>
+        {
+            _profileTimer.Stop();
+            if (_client is { IsOpen: true } && InLobby)
+                _ = _client.SendAsync(new NetMessage { Type = MessageTypes.Profile, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat });
+        };
+    }
 
     public string? Code { get; private set; }
     public string? MyId { get; private set; }
@@ -40,6 +53,10 @@ public sealed class LobbySession
     public event Action<string>? Said;
     /// <summary>Man hat selbst ein Emote geschickt: die eigene Krabbe spielt es.</summary>
     public event Action<string>? Emoted;
+    /// <summary>Jemand tut etwas mit der eigenen Krabbe: Name und Schlüssel aus <see cref="Protocol.Interactions"/>.</summary>
+    public event Action<string, string>? InteractedBy;
+    /// <summary>Man hat selbst "Alle tanzen" gedrückt: die eigene Krabbe tanzt mit.</summary>
+    public event Action? Danced;
 
     /// <summary>Offene Lobbys vom Server; null, solange keine Antwort da ist. <see cref="ListFailed"/>: Server nicht erreichbar.</summary>
     public IReadOnlyList<LobbyInfo>? OpenLobbies { get; private set; }
@@ -58,7 +75,7 @@ public sealed class LobbySession
     public Task CreateAsync(bool isPublic = false)
     {
         _creating = true;
-        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Public = isPublic });
+        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Public = isPublic });
     }
 
     /// <param name="inviteServer">Adresse aus einer ganzen Einladung. Sie gilt nur für diesen Versuch und wird erst gespeichert,
@@ -66,7 +83,7 @@ public sealed class LobbySession
     public Task JoinAsync(string code, string? inviteServer = null)
     {
         _creating = false;
-        return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color }, inviteServer);
+        return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat }, inviteServer);
     }
 
     private string? _pendingServer, _connectedUrl;
@@ -140,6 +157,58 @@ public sealed class LobbySession
     {
         if (_client is not { IsOpen: true }) return;
         _ = _client.SendAsync(new NetMessage { Type = MessageTypes.Poke, TargetId = targetId });
+    }
+
+    /// <summary>Name, Farbe oder Zubehör haben sich geändert: die Anzeige hier gleich, die anderen nach einem kurzen Moment.</summary>
+    public void SendProfile()
+    {
+        Changed?.Invoke();
+        if (!InLobby) return;
+        _profileTimer.Stop();
+        _profileTimer.Start();
+    }
+
+    private double _lastInteract = -10;
+
+    /// <summary>Aktion für eine fremde Krabbe (null = alle, nur beim Tanzen). false, wenn nichts ging; der Server lässt eine je 0,6 s durch.</summary>
+    public bool SendInteract(string? targetId, string key)
+    {
+        double now = Environment.TickCount64 / 1000.0;
+        if (_client is not { IsOpen: true } || !InLobby || now - _lastInteract < 0.65) return false;
+        _lastInteract = now;
+        _ = _client.SendAsync(new NetMessage { Type = MessageTypes.Interact, TargetId = targetId, Anim = key });
+        return true;
+    }
+
+    /// <summary>"Alle tanzen": false, wenn es nicht ging (zu schnell, keine Verbindung).</summary>
+    public bool SendDance()
+    {
+        if (!SendInteract(null, "dance")) return false;
+        Danced?.Invoke();
+        return true;
+    }
+
+    /// <summary>Was man mit einer fremden Krabbe tun kann: dasselbe im Rechtsklick-Menü der Krabbe und in der Spielerliste (ohne Maus erreichbar).</summary>
+    public List<MenuEntry> PlayerMenu(string id)
+    {
+        var list = new List<MenuEntry>();
+        if (!_remotes.TryGetValue(id, out var w)) return list; // schon gegangen: kein Menü statt Fehler
+        if (!_muted.Contains(id))
+        {
+            list.Add(MenuEntry.Item("Streicheln", () => w.Do("pet")));
+            list.Add(MenuEntry.Item("Zwicken", () => w.Do("poke")));
+            list.Add(MenuEntry.Item("High-Five", () => w.Do("highfive")));
+            list.Add(MenuEntry.Item("Umarmen", () => w.Do("hug")));
+            list.Add(MenuEntry.Item("Kitzeln", () => w.Do("tickle")));
+            list.Add(MenuEntry.Separator());
+        }
+        bool muted = _muted.Contains(id);
+        list.Add(MenuEntry.Item(muted ? "Wieder einblenden" : "Für mich ausblenden", () =>
+        {
+            if (muted) { _muted.Remove(id); if (!_hidden) w.Show(); }
+            else { _muted.Add(id); w.Hide(); }
+        }));
+        return list;
     }
 
     private double _lastChat = -10;
@@ -273,8 +342,23 @@ public sealed class LobbySession
 
             case MessageTypes.PlayerJoined:
                 if (m.Id != null)
-                    AddRemote(new PlayerInfo { Id = m.Id, Name = m.Name ?? "Krabbe", Color = m.Color ?? "orange" });
+                    AddRemote(new PlayerInfo { Id = m.Id, Name = m.Name ?? "Krabbe", Color = m.Color ?? "orange", Hat = m.Hat });
                 Changed?.Invoke();
+                break;
+
+            case MessageTypes.Profile:
+                if (m.Id != null && _players.FirstOrDefault(p => p.Id == m.Id) is { } who && _remotes.TryGetValue(m.Id, out var changed))
+                {
+                    who.Name = Protocol.SanitizeName(m.Name);
+                    who.Color = Protocol.SanitizeColor(m.Color);
+                    who.Hat = Protocol.SanitizeHat(m.Hat);
+                    changed.ApplyProfile(who);
+                    Changed?.Invoke();
+                }
+                break;
+
+            case MessageTypes.Interacted:
+                InteractedBy?.Invoke(m.Text ?? "jemand", m.Anim ?? "");
                 break;
 
             case MessageTypes.PlayerLeft:
@@ -360,7 +444,7 @@ public sealed class LobbySession
             {
                 await _client!.SendAsync(new NetMessage
                 {
-                    Type = MessageTypes.Join, Code = code, Name = _settings.Name, Color = _settings.Color,
+                    Type = MessageTypes.Join, Code = code, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat,
                     Rejoin = _rejoinKey, // die alte Verbindung weicht, statt als zweite Krabbe stehen zu bleiben
                 });
                 return;
@@ -398,7 +482,7 @@ public sealed class LobbySession
     public void SetHidden(bool hidden)
     {
         _hidden = hidden;
-        foreach (var w in _remotes.Values) { if (hidden) w.Hide(); else w.Show(); }
+        foreach (var (id, w) in _remotes) { if (hidden) w.Hide(); else if (!_muted.Contains(id)) w.Show(); }
     }
 
     private void AddRemote(PlayerInfo p)
@@ -408,7 +492,7 @@ public sealed class LobbySession
         var w = new RemotePetWindow(p, _settings.Scale, this);
         _remotes[p.Id] = w;
         w.SetMonitor(Monitor);
-        if (!_hidden) w.Show();
+        if (!_hidden && !_muted.Contains(p.Id)) w.Show();
     }
 
     private void RemoveRemote(string id)
@@ -422,6 +506,7 @@ public sealed class LobbySession
         foreach (var w in _remotes.Values) w.Close();
         _remotes.Clear();
         _players.Clear();
+        _muted.Clear();
     }
 
     private void ClearLobby()
