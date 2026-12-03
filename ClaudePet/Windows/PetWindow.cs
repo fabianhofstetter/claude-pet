@@ -415,6 +415,37 @@ public class PetWindow : Window
         LayoutOverlays();
     }
 
+    /// <summary>Eine Frage mit den Farbfeldern in der Blase. Die Antwort ist der Farbschlüssel, null ohne Wahl (Zeit um, verdrängt).</summary>
+    public void ShowColorChoice(string text, string current, Action<string?> answer, string? spoken = null)
+    {
+        EnsureTheme();
+        ShowBubble(text, 45, BubbleLevel.Choice, spoken);
+        _choice = r => { if (r == null) answer(null); }; // Zeit um oder verdrängt; ein Klick räumt _choice selbst ab
+        _bubbleUntil = Now + 45;
+        _bubbleLeftAtHide = 0;
+        _choiceRow.Children.Clear();
+        var style = (Style)FindResource("Swatch");
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 }; // 3 × 2 statt 5 + 1 Waise
+        foreach (var c in PetColors.All)
+        {
+            var key = c.Key;
+            var b = new RadioButton { GroupName = "crab-color", Style = style, Background = new SolidColorBrush(c.Main), IsChecked = key == current, ToolTip = c.Label };
+            System.Windows.Automation.AutomationProperties.SetName(b, "Farbe " + c.Label);
+            b.Click += (_, _) =>
+            {
+                _choice = null; // sonst würde HideBubble() die Frage als unbeantwortet melden
+                HideBubble();
+                answer(key);
+            };
+            grid.Children.Add(b);
+        }
+        _choiceRow.Children.Add(grid);
+        _choiceRow.Visibility = Visibility.Visible;
+        _bubble.IsHitTestVisible = true;
+        _bubble.UpdateLayout();
+        LayoutOverlays();
+    }
+
     /// <summary>Knöpfe in diesem Fenster (Antwort in der Blase, Wegweiser) bekommen die eckige Vorlage; einmal reicht.</summary>
     protected void EnsureTheme()
     {

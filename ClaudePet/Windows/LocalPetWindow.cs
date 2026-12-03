@@ -15,7 +15,7 @@ public sealed class LocalPetWindow : PetWindow
     private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing }
 
     // Rundgang beim ersten Start: die Krabbe sagt, was man mit ihr machen kann, und wartet jeweils, bis man es probiert hat.
-    private enum Tour { Off, Stroke, Lift, Typing, Menu }
+    private enum Tour { Off, Stroke, Color, Lift, Typing, Menu }
 
     private const double WalkSpeed = 45;      // DIP pro Sekunde
     private const double Gravity = 3000;      // DIP pro s²
@@ -93,7 +93,7 @@ public sealed class LocalPetWindow : PetWindow
             // Der Menü-Hinweis bittet um genau diesen Rechtsklick: erledigt, weiter mit Hochheben ("Schön!"). Nach ihm steht schon Lift an, aber noch nicht gezeigt.
             if (_tour == Tour.Menu || (_tour == Tour.Lift && _tourShown == 0)) { _tour = Tour.Lift; _tourStepDone = true; _tourAt = Now + 2; }
             // Wer das Menü sonst findet, erkundet allein weiter: Streicheln, Menü und Hochheben sind erledigt. Die Tipp-Frage bleibt, sonst kommt sie erst beim nächsten Start.
-            else if (_tour is Tour.Stroke or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
+            else if (_tour is Tour.Stroke or Tour.Color or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
             else if (_tour != Tour.Off) EndTour();
             Interact(); // wer mit ihr redet, schläft nicht gleich ein; weckt sie auch
             HideBubbleUnlessAsking(); // der Menü-Hinweis stünde sonst halb unter dem Menü
@@ -435,7 +435,9 @@ public sealed class LocalPetWindow : PetWindow
         _tour = _tour switch
         {
             // Das Menü kommt gleich nach dem ersten Streicheln: es ist der Ausweg (Verstecken, Beenden) und stand als Letztes erst nach gut einer Minute.
-            Tour.Stroke => Tour.Menu,
+            // Die Farbe wählt, wer die Krabbe zum ersten Mal sieht; "Rundgang nochmal" fragt nicht erneut.
+            Tour.Stroke => _settings.Welcomed ? Tour.Menu : Tour.Color,
+            Tour.Color => Tour.Menu,
             Tour.Menu => Tour.Lift,
             Tour.Lift => Tour.Typing,
             _ => Tour.Off,
@@ -479,6 +481,23 @@ public sealed class LocalPetWindow : PetWindow
                 if (answer is bool yes) SetTyping(yes);
                 ContinueAfterTypingQuestion();
             }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Tippen, Auf Tippen reagieren.");
+            _tourAt = double.MaxValue; // auf die Antwort warten
+            return;
+        }
+        if (_tour == Tour.Color)
+        {
+            // Zufällig vergeben ist die Farbe schon (AppSettings): wer nichts wählt, behält sie.
+            ShowColorChoice("Welche Farbe soll ich haben?", _settings.Color, key =>
+            {
+                Interact();
+                if (key != null && key != _settings.Color)
+                {
+                    _settings.Color = key;
+                    _settings.Save();
+                    SetColor(key);
+                }
+                if (_tour == Tour.Color) NextTourStep(1.5, done: key != null); // beim Rechtsklick ging es schon weiter
+            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Ändern.");
             _tourAt = double.MaxValue; // auf die Antwort warten
             return;
         }
