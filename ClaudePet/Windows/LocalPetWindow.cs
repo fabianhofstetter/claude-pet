@@ -90,8 +90,10 @@ public sealed class LocalPetWindow : PetWindow
         PixelTheme.Apply(Crab.ContextMenu); // eckig mit Tintenrand wie Blase und Fenster, nicht die Windows-Vorlage
         Crab.ContextMenuOpening += (_, _) =>
         {
-            // Wer das Menü findet, erkundet allein weiter: Streicheln, Menü und Hochheben sind erledigt. Die Tipp-Frage bleibt, sonst kommt sie erst beim nächsten Start.
-            if (_tour is Tour.Stroke or Tour.Menu or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
+            // Der Menü-Hinweis bittet um genau diesen Rechtsklick: erledigt, weiter mit Hochheben ("Schön!"). Nach ihm steht schon Lift an, aber noch nicht gezeigt.
+            if (_tour == Tour.Menu || (_tour == Tour.Lift && _tourShown == 0)) { _tour = Tour.Lift; _tourStepDone = true; _tourAt = Now + 2; }
+            // Wer das Menü sonst findet, erkundet allein weiter: Streicheln, Menü und Hochheben sind erledigt. Die Tipp-Frage bleibt, sonst kommt sie erst beim nächsten Start.
+            else if (_tour is Tour.Stroke or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
             else if (_tour != Tour.Off) EndTour();
             Interact(); // wer mit ihr redet, schläft nicht gleich ein; weckt sie auch
             HideBubbleUnlessAsking(); // der Menü-Hinweis stünde sonst halb unter dem Menü

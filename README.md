@@ -50,7 +50,7 @@ Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**:
 
 1. **Lobby öffnen:** Rechtsklick auf die Krabbe → **Lobby …** → **Neue Lobby erstellen**.
 2. **Freunde einladen:** **Einladung kopieren** (im Lobby-Fenster oder im Rechtsklick-Menü) und verschicken. Der kopierte Text sagt, wo es die App gibt und was man einfügt; in der letzten Zeile steht `CODE@wss://server/ws`.
-3. **Beitreten:** Deine Freunde fügen die Einladung unter **Code oder Einladung** ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, steht sie beim Öffnen des Lobby-Fensters bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
+3. **Beitreten:** Deine Freunde fügen die Einladung im Lobby-Fenster ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, steht sie beim Öffnen des Lobby-Fensters bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
 
 **In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 

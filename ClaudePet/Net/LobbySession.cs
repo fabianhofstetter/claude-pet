@@ -206,7 +206,7 @@ public sealed class LobbySession
         var url = (server ?? _settings.ServerUrl ?? "").Trim();
         if (url.Length == 0)
         {
-            if (reportErrors) ReportError("Für eine Lobby brauchst du zuerst eine Einladung von einem Freund. Füg sie unter „Code oder Einladung“ ein, danach kennt die App den Server. Mit eigenem Server: Adresse unter „Erweitert“.");
+            if (reportErrors) ReportError("Beim ersten Mal reicht der Code allein nicht: Füg die ganze Einladung ein, darin steht der Server. Mit eigenem Server: Adresse unter „Erweitert“.");
             return false;
         }
         // Eine offene Verbindung zu einem anderen Server als dem gewollten taugt nicht: sonst landet eine neue Lobby dort,
@@ -217,7 +217,7 @@ public sealed class LobbySession
         // Adresse prüfen, bevor überhaupt verbunden wird: ein falsches Schema ist ein Eingabefehler.
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss"))
         {
-            if (reportErrors) ReportError("Die Server-Adresse unter „Erweitert“ muss mit ws:// oder wss:// beginnen. Leer heißt: der normale Lobby-Server.", serverProblem: true);
+            if (reportErrors) ReportError("Die Server-Adresse unter „Erweitert“ muss mit ws:// oder wss:// beginnen.", serverProblem: true);
             return false;
         }
 

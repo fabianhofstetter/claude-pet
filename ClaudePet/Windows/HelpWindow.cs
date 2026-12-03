@@ -87,8 +87,8 @@ public sealed class HelpWindow : Window
             "Auch im Symbol neben der Uhr (ggf. unter ^; mit der Tastatur: Windows-Taste + B). " +
             "Hast du mich versteckt, holt mich ein Doppelklick darauf zurück.");
         Section(root, "Lobby",
-            "Eure Krabben laufen gegenseitig über eure Bildschirme. Im Lobby-Fenster „Neue Lobby erstellen“, " +
-            "dann „Einladung kopieren“ und verschicken. Freunde fügen sie unter „Beitreten“ ein. " +
+            "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein. " +
+            "Danach kannst du auch selbst eine Lobby erstellen und die Einladung an Freunde schicken. " +
             "In der Lobby: unter „Etwas sagen“ chatten (als Sprechblase über deiner Krabbe), fremde Krabben streicheln, ziehen oder mit Doppelklick zwicken. Unter „Emote“ im Menü: Herz, Lachen, Bäh und mehr, oder den letzten Satz eines anderen nachäffen.");
         Section(root, "Tippen",
             "Ich merke nur, dass eine Taste gedrückt wurde, nie welche. " +

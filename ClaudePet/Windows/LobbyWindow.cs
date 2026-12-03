@@ -46,7 +46,7 @@ public sealed class LobbyWindow : Window
     private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly StackPanel _createBlock = new(), _joinBlock = new(), _listBlock = new(), _lobbyRows = new();
     private readonly CheckBox _public;
-    private readonly TextBlock _joinNote, _serverNote, _inviteHint;
+    private readonly TextBlock _joinNote, _serverNote, _inviteHint, _joinLabel, _createNoServer;
     private string? _prefilled; // was zuletzt aus der Zwischenablage ins Feld kam: nur das darf überschrieben werden, nie Eigenes
     private readonly Expander _serverExpander;
     private readonly List<(CheckBox Box, TextBlock Hint)> _shares = new(); // eine Einstellung, zwei Plätze (außerhalb und in der Lobby)
@@ -130,8 +130,8 @@ public sealed class LobbyWindow : Window
             _editBtn.Content = DoneLabel;
         }
 
-        // Lobbys laufen über den voreingestellten Server: die Adresse braucht nur, wer einen eigenen betreibt. Darum zugeklappt unter den Aktionen
-        // (siehe ArrangeOut); es klappt nur auf, wenn eine eigene Adresse nicht stimmt (siehe Refresh).
+        // Es gibt keinen voreingestellten Server: die Adresse kommt mit der ersten Einladung. Eintippen muss sie nur, wer einen eigenen betreibt.
+        // Darum zugeklappt unter den Aktionen (siehe ArrangeOut); es klappt nur auf, wenn eine eigene Adresse nicht stimmt (siehe Refresh).
         _serverExpander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = "Erweitert" };
         _server = new TextBox { Text = settings.ServerUrl, Margin = new Thickness(0, 4, 0, 0) };
         AutomationProperties.SetName(_server, "Server-Adresse");
@@ -148,10 +148,13 @@ public sealed class LobbyWindow : Window
         serverBox.Children.Add(PixelType.Hint("Die Adresse kommt mit der ersten Einladung von selbst. Eintragen musst du sie nur für einen eigenen Server.", new Thickness(0, 4, 0, 0)));
         _serverExpander.Content = serverBox;
 
-        // --- nicht in Lobby: genau eine Hauptaktion. Liegt eine Einladung in der Zwischenablage, ist es Beitreten, sonst Erstellen. ---
+        // --- nicht in Lobby: genau eine Hauptaktion. Beitreten, wenn eine Einladung bereitliegt oder noch kein Server bekannt ist, sonst Erstellen. ---
         _createBtn = new Button { Content = "Neue Lobby erstellen" };
         _createBtn.Click += async (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = true; await _session.CreateAsync(_settings.PublicLobby); };
         _createBlock.Children.Add(_createBtn);
+        // Ohne Server kann Erstellen nur scheitern: der Knopf ist gesperrt, und der Satz darunter sagt, warum und was hilft.
+        _createNoServer = PixelType.Hint("Erstellen geht, sobald die App einen Lobby-Server kennt. Den bringt die erste Einladung eines Freundes mit; einen eigenen trägst du unter „Erweitert“ ein.", new Thickness(0, 6, 0, 0));
+        _createBlock.Children.Add(_createNoServer);
         _public = new CheckBox
         {
             Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen: jeder kann ohne Code beitreten", TextWrapping = TextWrapping.Wrap },
@@ -165,7 +168,8 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetLiveSetting(_createNote, AutomationLiveSetting.Polite);
         _createBlock.Children.Add(_createNote);
 
-        _joinBlock.Children.Add(Label("Code oder Einladung"));
+        _joinLabel = Label("Code oder Einladung"); // ohne Server hilft nur die ganze Einladung, siehe PrefillFromClipboard
+        _joinBlock.Children.Add(_joinLabel);
         var joinRow = new DockPanel();
         _joinBtn = new Button { Content = "Beitreten", Margin = new Thickness(10, 0, 0, 0) };
         DockPanel.SetDock(_joinBtn, Dock.Right);
@@ -198,9 +202,15 @@ public sealed class LobbyWindow : Window
         _listBlock.Children.Add(_lobbyRows);
         _lobbyRows.Children.Add(PixelType.Hint("Lade …"));
         root.Children.Add(_outPanel);
-        _server.TextChanged += (_, _) => HideServerError(); // wer die Adresse ändert, hat den Fehler gesehen
+        _server.TextChanged += (_, _) =>
+        {
+            HideServerError(); // wer die Adresse ändert, hat den Fehler gesehen
+            _createBtn.IsEnabled = !_session.Busy && ServerKnown; // der Hinweis darunter bleibt bis zum nächsten Öffnen: kein Springen beim Tippen
+        };
         ArrangeOut(inviteFirst: false);
         PrefillFromClipboard(focus: true);
+        // Ohne Server ist Einfügen das Einzige, was weiterführt: der Cursor steht schon im Feld.
+        if (!ServerKnown && _prefilled == null) Loaded += (_, _) => _codeInput.Focus();
 
         // --- in Lobby ---
         _inPanel.Children.Add(Label("Code dieser Lobby"));
@@ -323,6 +333,9 @@ public sealed class LobbyWindow : Window
 
     private const string EditLabel = "Ändern", DoneLabel = "Fertig";
 
+    /// <summary>Kennt die App einen Lobby-Server (gespeichert oder gerade unter „Erweitert“ eingetragen)? Ohne geht nur Beitreten mit ganzer Einladung.</summary>
+    private bool ServerKnown => !string.IsNullOrWhiteSpace(_server.Text);
+
     /// <summary>Name und Farbe auf- oder zuklappen; der Fokus folgt, damit er nicht ins Leere fällt.</summary>
     private void SetEditing(bool on)
     {
@@ -417,9 +430,14 @@ public sealed class LobbyWindow : Window
             if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
                 UIElementAutomationPeer.CreatePeerForElement(_joinNote)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
-        // Beitreten steht oben, wenn eine Einladung bereitliegt; sonst ist Erstellen die Hauptaktion.
+        // Beitreten steht oben, wenn eine Einladung bereitliegt oder noch kein Server bekannt ist (dann kann nur eine Einladung weiterhelfen);
+        // sonst ist Erstellen die Hauptaktion. Wie ArrangeOut nur beim Öffnen und Zurückkehren, nie während jemand tippt.
         bool inviteInField = _prefilled != null && _codeInput.Text == _prefilled;
-        ArrangeOut(inviteFirst: inviteInField);
+        bool known = ServerKnown;
+        _joinLabel.Text = known ? "Code oder Einladung" : "Einladung eines Freundes";
+        _createNoServer.Visibility = known ? Visibility.Collapsed : Visibility.Visible;
+        _public.Visibility = known ? Visibility.Visible : Visibility.Collapsed; // ohne Server gibt es keine Liste, in der die Lobby stünde
+        ArrangeOut(inviteFirst: inviteInField || !known);
         if (fresh && focus) _joinBtn.Focus();
     }
 
@@ -569,7 +587,8 @@ public sealed class LobbyWindow : Window
         _outPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
         _inPanel.Visibility = inLobby ? Visibility.Visible : Visibility.Collapsed;
         _identityPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
-        _createBtn.IsEnabled = _joinBtn.IsEnabled = !_session.Busy;
+        _joinBtn.IsEnabled = !_session.Busy;
+        _createBtn.IsEnabled = !_session.Busy && ServerKnown;
 
         if (inLobby)
         {
@@ -596,7 +615,11 @@ public sealed class LobbyWindow : Window
         }
 
         if (!inLobby) ShowLobbies();
-        if (_wasInLobby && !inLobby) _ = _session.RefreshLobbiesAsync(); // gerade raus: die Liste ist von vorher
+        if (_wasInLobby && !inLobby)
+        {
+            _ = _session.RefreshLobbiesAsync(); // gerade raus: die Liste ist von vorher
+            PrefillFromClipboard(focus: false); // der Server ist jetzt bekannt: Erstellen wird wieder Hauptaktion
+        }
         _wasInLobby = inLobby;
 
         // Liegt der Fehler an der Adresse: Feld aufklappen und hineinspringen, einmal pro Fehler.
@@ -657,7 +680,10 @@ public sealed class LobbyWindow : Window
     {
         _lobbyRows.Children.Clear();
         var list = _session.OpenLobbies;
-        if (string.IsNullOrWhiteSpace(_settings.ServerUrl)) { _lobbyRows.Children.Add(PixelType.Hint("Noch kein Server: Füg zuerst die Einladung eines Freundes ein.")); return; }
+        // Ohne Server gibt es nichts zu laden: keine leere Liste mit "Neu laden", das nichts bewirkt.
+        bool noServer = string.IsNullOrWhiteSpace(_settings.ServerUrl);
+        _listBlock.Visibility = noServer ? Visibility.Collapsed : Visibility.Visible;
+        if (noServer) return;
         if (_session.ListFailed) { _lobbyRows.Children.Add(PixelType.Hint("Der Lobby-Server ist gerade nicht erreichbar.")); return; }
         if (list == null) { _lobbyRows.Children.Add(PixelType.Hint("Lade …")); return; }
         if (list.Count == 0) { _lobbyRows.Children.Add(PixelType.Hint("Gerade ist keine offen. Erstelle eine, dann sehen andere sie hier.")); return; }
