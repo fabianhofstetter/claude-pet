@@ -36,7 +36,7 @@ public sealed class LobbyWindow : Window
     private readonly WrapPanel _swatches = new(), _hats = new(); // zehn Farben passen nicht in eine Zeile
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
-    private readonly StackPanel _identityPanel = new(), _editPanel = new();
+    private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
     private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(210), Focusable = false };
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn;
@@ -134,16 +134,19 @@ public sealed class LobbyWindow : Window
         _editPanel.Margin = new Thickness(0, 6, 0, 0);
         _editPanel.Children.Add(PixelType.Hint("So sehen dich die anderen in der Lobby.", new Thickness(0, 0, 0, 4)));
         _editPanel.Children.Add(_name);
-        _editPanel.Children.Add(_swatches);
-        _editPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
-        _editPanel.Children.Add(_hats);
+        _lookPanel.Children.Add(_swatches);
+        _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
+        _lookPanel.Children.Add(_hats);
+        _editPanel.Children.Add(_lookPanel);
         _identityPanel.Children.Add(_editPanel);
         BuildSwatches();
         BuildHats();
-        // Beim ersten Mal steht das Feld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
+        // Beim ersten Mal steht das Namensfeld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
+        // Farbe hat der Rundgang schon gefragt, Zubehör findet, wer "Ändern" öffnet: so bleibt die Einladung ohne Scrollen im Bild.
         if (!settings.NameChosen)
         {
             _editPanel.Visibility = Visibility.Visible;
+            _lookPanel.Visibility = Visibility.Collapsed;
             _editBtn.Content = DoneLabel;
         }
 
@@ -361,6 +364,7 @@ public sealed class LobbyWindow : Window
     private void SetEditing(bool on)
     {
         _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (on) _lookPanel.Visibility = Visibility.Visible; // das erste Öffnen zeigt nur den Namen, "Ändern" danach alles
         _editBtn.Content = on ? DoneLabel : EditLabel;
         _playersBlock.Visibility = on ? Visibility.Collapsed : Visibility.Visible; // Liste und Titel zugeklappt, sonst wächst das Fenster über den Bildschirm hinaus
         if (on) { _name.Focus(); _name.SelectAll(); }

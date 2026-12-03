@@ -749,6 +749,7 @@ public sealed class LocalPetWindow : PetWindow
     /// <summary>
     /// Das Menü als Daten: Rechtsklick-Menü und Tray-Menü zeigen beide genau das hier.
     /// Oben, was man jetzt gleich braucht (weg da, Lobby, Hilfe), in der Mitte Einstellungen, unten Beenden allein.
+    /// In der Lobby wandern alle Lobby-Aktionen unter einen Eintrag, damit die oberste Ebene bei sieben bleibt.
     /// Ohne Lobby und ohne verpasste Meldung sind es sechs Einträge auf der obersten Ebene.
     /// </summary>
     private List<MenuEntry> BuildMenuModel()
@@ -756,34 +757,8 @@ public sealed class LocalPetWindow : PetWindow
         var items = new List<MenuEntry>
         {
             MenuEntry.Item(IsVisible ? "Verstecken (30 Min.)" : "Krabbe wieder zeigen", ToggleHidden),
-            MenuEntry.Item(_session.InLobby ? $"Lobby ({_session.Code}) …" : "Lobby …", OpenLobbyWindow),
+            _session.InLobby ? LobbyMenu() : MenuEntry.Item("Lobby …", OpenLobbyWindow),
         };
-        if (_session.InLobby)
-        {
-            items.Insert(1, MenuEntry.Item("Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }));
-            var emotes = EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))).ToList();
-            emotes.Add(MenuEntry.Item("Alle tanzen", () => _session.SendDance()));
-            emotes.Add(MenuEntry.Item("Letzten Satz nachäffen", () => _session.SendMock(), enabled: _session.LastHeard != null));
-            items.Insert(2, MenuEntry.Group("Emote", emotes.ToArray()));
-        }
-
-        // Wer eingeladen hat, will als Nächstes die Einladung verschicken: gleich unter der Lobby.
-        if (_session.InLobby)
-            items.Add(MenuEntry.Item("Einladung kopieren", () =>
-            {
-                try
-                {
-                    Clipboard.SetText(Invite.Format(_session.Code!, _settings.ServerUrl));
-                    if (Invite.IsLocalOnly(_settings.ServerUrl))
-                        ShowBubble("Einladung kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
-                    else ShowBubble("Einladung kopiert!", 2);
-                }
-                catch
-                {
-                    // Die Zwischenablage hält gerade ein anderes Programm: sagen statt "kopiert" vorzutäuschen oder zu schweigen.
-                    ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
-                }
-            }));
 
         // Ein Weg zum anderen Bildschirm ohne Maus (und wenn die Krabbe hinter einem Vollbildfenster steckt).
         if (Native.Monitors().Count > 1)
@@ -821,6 +796,42 @@ public sealed class LocalPetWindow : PetWindow
         items.Add(MenuEntry.Separator());
         items.Add(MenuEntry.Item("Beenden", () => _ = QuitAsync()));
         return items;
+    }
+
+    /// <summary>
+    /// Alles zur Lobby in einem Untermenü. Wer eingeladen hat, will als Nächstes die Einladung verschicken: sie steht gleich unter dem Fenster.
+    /// Die Emotes stehen als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
+    /// </summary>
+    private MenuEntry LobbyMenu()
+    {
+        var entries = new List<MenuEntry>
+        {
+            MenuEntry.Item("Lobby-Fenster …", OpenLobbyWindow),
+            MenuEntry.Item("Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }),
+            MenuEntry.Item("Einladung kopieren", CopyInvite),
+            MenuEntry.Separator(),
+            MenuEntry.Heading("Emote"),
+        };
+        entries.AddRange(EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))));
+        entries.Add(MenuEntry.Item("Alle tanzen", () => _session.SendDance()));
+        entries.Add(MenuEntry.Item("Letzten Satz nachäffen", () => _session.SendMock(), enabled: _session.LastHeard != null));
+        return MenuEntry.Group($"Lobby ({_session.Code})", entries.ToArray());
+    }
+
+    private void CopyInvite()
+    {
+        try
+        {
+            Clipboard.SetText(Invite.Format(_session.Code!, _settings.ServerUrl));
+            if (Invite.IsLocalOnly(_settings.ServerUrl))
+                ShowBubble("Einladung kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
+            else ShowBubble("Einladung kopiert!", 2);
+        }
+        catch
+        {
+            // Die Zwischenablage hält gerade ein anderes Programm: sagen statt "kopiert" vorzutäuschen oder zu schweigen.
+            ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
+        }
     }
 
     private void BuildMenu(ContextMenu menu)

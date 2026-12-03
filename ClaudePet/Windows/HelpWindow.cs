@@ -89,7 +89,7 @@ public sealed class HelpWindow : Window
         Section(root, "Lobby",
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein. " +
             "Danach kannst du auch selbst eine Lobby erstellen und die Einladung an Freunde schicken. " +
-            "In der Lobby: unter „Etwas sagen“ chatten (als Sprechblase über deiner Krabbe), fremde Krabben streicheln, ziehen oder mit Doppelklick zwicken. Unter „Emote“ im Menü: Herz, Lachen, Bäh und mehr, oder den letzten Satz eines anderen nachäffen.");
+            "In der Lobby: unter „Etwas sagen“ chatten (als Sprechblase über deiner Krabbe), fremde Krabben streicheln, ziehen oder mit Doppelklick zwicken. Im Menü unter „Lobby“ gibt es Emotes: Herz, Lachen, Bäh und mehr, oder den letzten Satz eines anderen nachäffen.");
         Section(root, "Tippen",
             "Ich merke nur, dass eine Taste gedrückt wurde, nie welche. " +
             "Freunde in einer Lobby sehen es nur, wenn du es erlaubst.");

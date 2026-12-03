@@ -39,7 +39,7 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 | 60 s nichts tun | sie schläft ein (Zzz) |
 | Rechtsklick | ihr Menü (siehe unten) |
 
-**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby · Einladung kopieren · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Beenden
+**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby (in einer Lobby mit Fenster, Etwas sagen, Einladung kopieren und Emote) · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Beenden
 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
