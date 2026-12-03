@@ -765,7 +765,6 @@ public sealed class LobbyWindow : Window
         _codeHost.Child = PixelFont.Create(code, Palette.Accent, PixelType.Unit(5),spoken: string.Join(" ", code.ToCharArray()));
     }
 
-    /// <summary>Feldname: Tinte und halbfett, damit er sich vom grauen Erklärtext unterscheidet.</summary>
     /// <summary>"Etwas sagen" aus dem Menü: gleich ins Chat-Feld tippen.</summary>
     public void FocusChat()
     {
@@ -774,5 +773,6 @@ public sealed class LobbyWindow : Window
         else Loaded += (_, _) => _chat.Focus();
     }
 
+    /// <summary>Feldname: Tinte und halbfett, damit er sich vom grauen Erklärtext unterscheidet.</summary>
     private static TextBlock Label(string text) => PixelType.Label(text, new Thickness(0, 14, 0, 4));
 }
