@@ -66,7 +66,9 @@ public sealed class LobbyWindow : Window
         _colorChanged = colorChanged;
 
         Title = "Claude Pet – Lobby";
-        Width = PixelType.Scaled(380); // wächst mit der Windows-Textgröße, sonst bricht jeder Absatz in schmale Streifen
+        Width = PixelType.Scaled(386); // wächst mit der Windows-Textgröße, sonst bricht jeder Absatz in schmale Streifen
+        // 386 statt 380: Die Pixel des Titels runden auf ganze Bildschirm-Pixel auf, am stärksten bei 150 % (5 statt 4,5).
+        // Krabbe und „Krabben-Lobby“ brauchen dann 342 DIP Innenbreite; bei 380 wurde der Titel abgeschnitten.
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         Background = Palette.CreamBrush;
