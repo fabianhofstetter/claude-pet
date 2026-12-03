@@ -86,10 +86,10 @@ public sealed class HelpWindow : Window
         Section(root, "Wo wohne ich?",
             "Auch im Symbol neben der Uhr (ggf. unter ^; mit der Tastatur: Windows-Taste + B). " +
             "Hast du mich versteckt, holt mich ein Doppelklick darauf zurück.");
-        Section(root, "Lobby",
-            "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein. " +
-            "Danach kannst du auch selbst eine Lobby erstellen und die Einladung an Freunde schicken. " +
-            "In der Lobby: unter „Etwas sagen“ chatten (als Sprechblase über deiner Krabbe), fremde Krabben streicheln, ziehen oder mit Doppelklick zwicken. Im Menü unter „Lobby“ gibt es Emotes: Herz, Lachen, Bäh und mehr, oder den letzten Satz eines anderen nachäffen.");
+        Bullets(root, "Lobby",
+            "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein; danach kannst du auch selbst eine Lobby erstellen.",
+            "Chatten unter „Etwas sagen“ (als Sprechblase über deiner Krabbe). Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken.",
+            "Im Menü unter „Lobby“: Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen.");
         Section(root, "Tippen",
             "Ich merke nur, dass eine Taste gedrückt wurde, nie welche. " +
             "Freunde in einer Lobby sehen es nur, wenn du es erlaubst.");
@@ -105,11 +105,33 @@ public sealed class HelpWindow : Window
         PixelChrome.Apply(this);
     }
 
-    private static void Section(Panel parent, string heading, string text)
+    private static void Section(Panel parent, string heading, string text) => AddHeading(parent, heading, PixelType.Hint(text));
+
+    /// <summary>Drei Gedanken statt sieben Zeilen am Stück; die Punkte stehen in einer eigenen Spalte, damit umbrochene Zeilen unter dem Text einrücken.</summary>
+    private static void Bullets(Panel parent, string heading, params string[] items)
+    {
+        var list = new Grid();
+        list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        list.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < items.Length; i++)
+        {
+            list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var dot = PixelType.Hint("•", new Thickness(0, i == 0 ? 0 : 4, 8, 0));
+            var text = PixelType.Hint(items[i], new Thickness(0, i == 0 ? 0 : 4, 0, 0));
+            Grid.SetRow(dot, i);
+            Grid.SetRow(text, i);
+            Grid.SetColumn(text, 1);
+            list.Children.Add(dot);
+            list.Children.Add(text);
+        }
+        AddHeading(parent, heading, list);
+    }
+
+    private static void AddHeading(Panel parent, string heading, UIElement body)
     {
         var h = PixelType.Label(heading, new Thickness(0, 12, 0, 2));
         System.Windows.Automation.AutomationProperties.SetHeadingLevel(h, System.Windows.Automation.AutomationHeadingLevel.Level2);
         parent.Children.Add(h);
-        parent.Children.Add(PixelType.Hint(text));
+        parent.Children.Add(body);
     }
 }

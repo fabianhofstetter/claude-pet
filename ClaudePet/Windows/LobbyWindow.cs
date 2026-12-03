@@ -33,7 +33,8 @@ public sealed class LobbyWindow : Window
         PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 3);
         return img;
     }
-    private readonly WrapPanel _swatches = new(), _hats = new(); // zehn Farben passen nicht in eine Zeile
+    // Zehn Farben passen nicht in eine Zeile: 5 × 46 DIP (Feld 40 + Abstand 6) bricht genau in 5 + 5, statt 7 + 3.
+    private readonly WrapPanel _swatches = new() { Width = 5 * 46, HorizontalAlignment = HorizontalAlignment.Left }, _hats = new();
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
@@ -54,6 +55,8 @@ public sealed class LobbyWindow : Window
     private readonly StackPanel _createBlock = new(), _joinBlock = new(), _listBlock = new(), _lobbyRows = new();
     private readonly CheckBox _public;
     private readonly TextBlock _joinNote, _serverNote, _inviteHint, _joinLabel, _createNoServer;
+    private readonly TextBlock _publicHint;
+    private readonly DockPanel _codeLine = new();
     private string? _prefilled; // was zuletzt aus der Zwischenablage ins Feld kam: nur das darf überschrieben werden, nie Eigenes
     private readonly Expander _serverExpander;
     private readonly List<(CheckBox Box, TextBlock Hint)> _shares = new(); // eine Einstellung, zwei Plätze (außerhalb und in der Lobby)
@@ -177,11 +180,18 @@ public sealed class LobbyWindow : Window
         _createBlock.Children.Add(_createNoServer);
         _public = new CheckBox
         {
-            Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen: jeder kann ohne Code beitreten", TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen", TextWrapping = TextWrapping.Wrap },
             IsChecked = settings.PublicLobby, Margin = new Thickness(0, 6, 0, 0),
         };
-        _public.Click += (_, _) => { _settings.PublicLobby = _public.IsChecked == true; _settings.Save(); };
+        // Die Folge steht direkt am Knopf, in beiden Stellungen: wer erstellt, soll wissen, wer hineinkommt.
+        _publicHint = PixelType.Hint("", new Thickness(32, 2, 0, 0));
+        void SyncPublicHint() => _publicHint.Text = _public.IsChecked == true
+            ? "Jeder auf diesem Server kann ohne Code beitreten."
+            : "Nur wer deine Einladung hat, kommt hinein.";
+        SyncPublicHint();
+        _public.Click += (_, _) => { _settings.PublicLobby = _public.IsChecked == true; _settings.Save(); SyncPublicHint(); };
         _createBlock.Children.Add(_public);
+        _createBlock.Children.Add(_publicHint);
         // Ein Fehler beim Erstellen (Server voll, Lobby weg) steht unter dem Knopf, der ihn ausgelöst hat, nicht unter dem Einladungsfeld.
         _createNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
         _createNote.Visibility = Visibility.Collapsed;
@@ -234,9 +244,9 @@ public sealed class LobbyWindow : Window
 
         // --- in Lobby ---
         _codeBlock.Children.Add(Label("Code dieser Lobby"));
-        // Untereinander: der Code in Pixelschrift ist 175 px breit und würde neben dem Knopf abgeschnitten.
+        // Allein untereinander (großer Code, Knopf darunter), mit Freunden in einer Zeile (kleiner Code, Knopf rechts): siehe ArrangeIn.
         var codeRow = new StackPanel();
-        // Hauptaktion der Lobby: wer gerade erstellt hat, muss als Nächstes die Einladung verschicken.
+        // Allein die Hauptaktion: wer gerade erstellt hat, muss als Nächstes die Einladung verschicken.
         _copyBtn = new Button { Content = CopyLabel, Margin = new Thickness(0, 8, 0, 0), Style = (Style)FindResource("PrimaryButton") };
         // Der Knopf kopiert mehr als den Code, das steht darunter. Die Rückmeldung kommt am Knopf selbst (nicht in der
         // Statuszeile ganz unten) und ist für Screenreader eine Live-Region.
@@ -258,8 +268,10 @@ public sealed class LobbyWindow : Window
             }
         };
         _copyReset.Tick += (_, _) => { _copyReset.Stop(); _copyBtn.Content = CopyLabel; };
-        codeRow.Children.Add(_codeHost);
-        codeRow.Children.Add(_copyBtn);
+        // Das Kind, das füllt, ist der Code: der Knopf dockt unten (allein) oder rechts (mit Freunden).
+        _codeLine.Children.Add(_copyBtn);
+        _codeLine.Children.Add(_codeHost);
+        codeRow.Children.Add(_codeLine);
         _inviteHint = PixelType.Hint("", new Thickness(0, 6, 0, 0)); // Text setzt Refresh: eine Adresse nur für diesen Rechner ist eine Falle für Freunde
         codeRow.Children.Add(_inviteHint);
         _codeBlock.Children.Add(codeRow);
@@ -290,34 +302,37 @@ public sealed class LobbyWindow : Window
         chatRow.Children.Add(_chat);
         _talkBlock.Children.Add(chatRow);
 
-        // Emotes: ein Klick, die eigene Krabbe zeigt es bei allen. Das Nachäffen steht mit in der Reihe: auch ein Ein-Klick-Ausdruck.
-        var emoteRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        // Emotes: ein Klick, die eigene Krabbe zeigt es bei allen. Sechs Ausdrücke in einem 3×2-Raster; Nachäffen und Tanzen
+        // wirken auf andere und stehen darunter als eigene Gruppe. Die Spalten gleich breit, der Abstand kommt vom Rand der Knöpfe (-6 gleicht den letzten aus).
+        var emoteRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Margin = new Thickness(0, 10, -6, 0) };
         foreach (var (key, label) in PetWindow.EmoteLabels)
         {
-            var b = new Button { Content = label, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+            var b = new Button { Content = label, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 6, 6) };
             b.Click += (_, _) => _session.SendEmote(key);
             emoteRow.Children.Add(b);
         }
-        var mock = new Button { Content = "Letzten Satz nachäffen", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+        var withOthers = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 4, -6, 0) };
+        var mock = new Button { Content = "Letzten Satz nachäffen", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 6, 6) };
         mock.Click += (_, _) =>
         {
             if (_session.LastHeard == null) Announce("Noch hat niemand etwas gesagt, das du nachäffen kannst.", isError: false, clearAfter: true);
             else if (!_session.SendMock()) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
         };
-        emoteRow.Children.Add(mock);
-        var dance = new Button { Content = "Alle tanzen", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+        withOthers.Children.Add(mock);
+        var dance = new Button { Content = "Alle tanzen", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 6, 6) };
         dance.Click += (_, _) => { if (!_session.SendDance()) Announce("Nicht so schnell.", isError: true, clearAfter: true); };
-        emoteRow.Children.Add(dance);
+        withOthers.Children.Add(dance);
         _talkBlock.Children.Add(emoteRow);
+        _talkBlock.Children.Add(withOthers);
         _talkBlock.Children.Add(PixelType.Hint("Rechtsklick auf eine fremde Krabbe zeigt, was du mit ihr machen kannst. Doppelklick zwickt sie.", new Thickness(0, 2, 0, 0)));
 
         _shareBlock = ShareBlock();
 
         // Ausgang, keine Hauptaktion: klein und am rechten Rand statt als zweiter Vollbreit-Balken neben dem Kopieren.
-        var leave = new Button { Content = "Lobby verlassen", Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var leave = new Button { Content = "Lobby verlassen", VerticalAlignment = VerticalAlignment.Top };
         leave.Click += async (_, _) => await _session.LeaveAsync();
-        // Der Hinweis steht neben dem Knopf, nicht darunter: dort hing er linksbündig unter einem rechtsbündigen Knopf.
-        var leaveRow = new DockPanel { Margin = new Thickness(0, 20, 0, 0) };
+        // LastChildFill aus: der einzige Knopf wäre sonst das füllende Kind und zöge sich über die ganze Breite.
+        var leaveRow = new DockPanel { Margin = new Thickness(0, 20, 0, 0), LastChildFill = false };
         DockPanel.SetDock(leave, Dock.Right);
         leaveRow.Children.Add(leave);
         _leaveRow = leaveRow;
@@ -432,6 +447,13 @@ public sealed class LobbyWindow : Window
         if (_friendsHere == friends) return;
         _friendsHere = friends;
         _talkBlock.Visibility = friends ? Visibility.Visible : Visibility.Collapsed;
+        // Mit Freunden ist der Code nur noch für Nachzügler: eine ruhige Zeile mit zweitrangigem Knopf statt der lautesten Fläche.
+        DockPanel.SetDock(_copyBtn, friends ? Dock.Right : Dock.Bottom);
+        _copyBtn.Margin = friends ? new Thickness(10, 0, 0, 0) : new Thickness(0, 8, 0, 0);
+        _copyBtn.VerticalAlignment = friends ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        _copyBtn.Style = (Style)FindResource(friends ? (object)typeof(Button) : "PrimaryButton");
+        _codeHost.VerticalAlignment = VerticalAlignment.Center;
+        if (_codeShown != null) ShowCode(_codeShown);
         _inPanel.Children.Clear();
         if (friends) { _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); _inPanel.Children.Add(_codeBlock); }
         else { _inPanel.Children.Add(_codeBlock); _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); }
@@ -489,7 +511,7 @@ public sealed class LobbyWindow : Window
         bool known = ServerKnown;
         _joinLabel.Text = known ? "Code oder Einladung" : "Einladung eines Freundes";
         _createNoServer.Visibility = known ? Visibility.Collapsed : Visibility.Visible;
-        _public.Visibility = known ? Visibility.Visible : Visibility.Collapsed; // ohne Server gibt es keine Liste, in der die Lobby stünde
+        _public.Visibility = _publicHint.Visibility = known ? Visibility.Visible : Visibility.Collapsed; // ohne Server gibt es keine Liste, in der die Lobby stünde
         ArrangeOut(inviteFirst: inviteInField || !known);
         if (fresh && focus) _joinBtn.Focus();
     }
@@ -842,10 +864,14 @@ public sealed class LobbyWindow : Window
     /// <summary>Der Code in Pixelschrift (Skalierung 5: Ziffern 35 px hoch). Screenreader lesen ihn Zeichen für Zeichen.</summary>
     private void ShowCode(string code)
     {
-        if (code == _codeShown) return;
+        // Mit Freunden eine Stufe kleiner (3 statt 5): der Code ist dann nur noch Zwischenablage-Inhalt.
+        int scale = _friendsHere == true ? 3 : 5;
+        if (code == _codeShown && scale == _codeScale) return;
         _codeShown = code;
-        _codeHost.Child = PixelFont.Create(code, Palette.Accent, PixelType.Unit(5),spoken: string.Join(" ", code.ToCharArray()));
+        _codeScale = scale;
+        _codeHost.Child = PixelFont.Create(code, Palette.Accent, PixelType.Unit(scale), spoken: string.Join(" ", code.ToCharArray()));
     }
+    private int _codeScale;
 
     /// <summary>"Etwas sagen" aus dem Menü: gleich ins Chat-Feld tippen.</summary>
     public void FocusChat()

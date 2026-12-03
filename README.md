@@ -54,7 +54,7 @@ Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**:
 
 **In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
-**Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden, stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
+**Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden (Standard: aus; ohne Haken kommt nur hinein, wer die Einladung hat), stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
 
 Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby: Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
 

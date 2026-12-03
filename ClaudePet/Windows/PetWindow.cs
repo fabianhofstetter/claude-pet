@@ -533,7 +533,7 @@ public class PetWindow : Window
 
     /// <summary>Emotes zum Anklicken: Schlüssel wie in <see cref="Protocol.Emotes"/>, Beschriftung für Knöpfe und Menü.</summary>
     public static readonly (string Key, string Label)[] EmoteLabels =
-        { ("herz", "Herz"), ("lachen", "Lachen"), ("wut", "Wütend"), ("winken", "Winken"), ("baeh", "Bäh!"), ("gaehnen", "Gähnen") };
+        { ("herz", "Herz"), ("lachen", "Lachen"), ("wut", "Wütend"), ("winken", "Winken"), ("baeh", "Bäh"), ("gaehnen", "Gähnen") };
 
     /// <summary>Spielt ein Emote: Blase und/oder Partikel. Unbekannte Schlüssel (neuere App) zeigen nichts.</summary>
     public void PlayEmote(string key)
