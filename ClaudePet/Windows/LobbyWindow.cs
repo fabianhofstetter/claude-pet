@@ -36,7 +36,10 @@ public sealed class LobbyWindow : Window
     private readonly StackPanel _identityPanel = new(), _editPanel = new();
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn;
-    private readonly StackPanel _outPanel = new(), _inPanel = new(), _playerList = new();
+    private readonly StackPanel _outPanel = new(), _inPanel = new(), _playerList = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
+    private StackPanel _shareBlock = null!;
+    private DockPanel _leaveRow = null!;
+    private bool? _friendsHere;
     private readonly TextBlock _playersHeader, _status;
     private readonly Border _codeHost = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private string? _codeShown;
@@ -215,7 +218,7 @@ public sealed class LobbyWindow : Window
         if (!ServerKnown && _prefilled == null) Loaded += (_, _) => _codeInput.Focus();
 
         // --- in Lobby ---
-        _inPanel.Children.Add(Label("Code dieser Lobby"));
+        _codeBlock.Children.Add(Label("Code dieser Lobby"));
         // Untereinander: der Code in Pixelschrift ist 175 px breit und würde neben dem Knopf abgeschnitten.
         var codeRow = new StackPanel();
         // Hauptaktion der Lobby: wer gerade erstellt hat, muss als Nächstes die Einladung verschicken.
@@ -244,14 +247,14 @@ public sealed class LobbyWindow : Window
         codeRow.Children.Add(_copyBtn);
         _inviteHint = PixelType.Hint("", new Thickness(0, 6, 0, 0)); // Text setzt Refresh: eine Adresse nur für diesen Rechner ist eine Falle für Freunde
         codeRow.Children.Add(_inviteHint);
-        _inPanel.Children.Add(codeRow);
+        _codeBlock.Children.Add(codeRow);
 
         _playersHeader = Label("");
-        _inPanel.Children.Add(_playersHeader);
-        _inPanel.Children.Add(_playerList);
+        _playersBlock.Children.Add(_playersHeader);
+        _playersBlock.Children.Add(_playerList);
 
         // Chat: die Zeile erscheint als Sprechblase über deiner Krabbe, bei allen in der Lobby.
-        _inPanel.Children.Add(Label("Etwas sagen"));
+        _talkBlock.Children.Add(Label("Etwas sagen"));
         var chatRow = new DockPanel();
         var sayBtn = new Button { Content = "Sagen", Margin = new Thickness(10, 0, 0, 0) };
         DockPanel.SetDock(sayBtn, Dock.Right);
@@ -268,28 +271,27 @@ public sealed class LobbyWindow : Window
         sayBtn.Click += (_, _) => Say();
         chatRow.Children.Add(sayBtn);
         chatRow.Children.Add(_chat);
-        _inPanel.Children.Add(chatRow);
-        var mock = new Button { Content = "Letzten Satz nachäffen", Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        mock.Click += (_, _) =>
-        {
-            if (_session.LastHeard == null) Announce("Noch hat niemand etwas gesagt, das du nachäffen kannst.", isError: false, clearAfter: true);
-            else if (!_session.SendMock()) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
-        };
-        _inPanel.Children.Add(mock);
+        _talkBlock.Children.Add(chatRow);
 
-        // Emotes: ein Klick, die eigene Krabbe zeigt es bei allen.
-        _inPanel.Children.Add(Label("Emotes"));
-        var emoteRow = new WrapPanel();
+        // Emotes: ein Klick, die eigene Krabbe zeigt es bei allen. Das Nachäffen steht mit in der Reihe: auch ein Ein-Klick-Ausdruck.
+        var emoteRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         foreach (var (key, label) in PetWindow.EmoteLabels)
         {
             var b = new Button { Content = label, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
             b.Click += (_, _) => _session.SendEmote(key);
             emoteRow.Children.Add(b);
         }
-        _inPanel.Children.Add(emoteRow);
-        _inPanel.Children.Add(PixelType.Hint("Doppelklick auf eine fremde Krabbe zwickt sie.", new Thickness(0, 4, 0, 0)));
+        var mock = new Button { Content = "Letzten Satz nachäffen", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+        mock.Click += (_, _) =>
+        {
+            if (_session.LastHeard == null) Announce("Noch hat niemand etwas gesagt, das du nachäffen kannst.", isError: false, clearAfter: true);
+            else if (!_session.SendMock()) Announce("Nicht so schnell: eine Blase pro Sekunde.", isError: true, clearAfter: true);
+        };
+        emoteRow.Children.Add(mock);
+        _talkBlock.Children.Add(emoteRow);
+        _talkBlock.Children.Add(PixelType.Hint("Doppelklick auf eine fremde Krabbe zwickt sie.", new Thickness(0, 2, 0, 0)));
 
-        _inPanel.Children.Add(ShareBlock());
+        _shareBlock = ShareBlock();
 
         // Ausgang, keine Hauptaktion: klein und am rechten Rand statt als zweiter Vollbreit-Balken neben dem Kopieren.
         var leave = new Button { Content = "Lobby verlassen", Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
@@ -299,7 +301,8 @@ public sealed class LobbyWindow : Window
         DockPanel.SetDock(leave, Dock.Right);
         leaveRow.Children.Add(leave);
         leaveRow.Children.Add(PixelType.Hint("Name und Farbe ändern geht nur außerhalb einer Lobby."));
-        _inPanel.Children.Add(leaveRow);
+        _leaveRow = leaveRow;
+        ArrangeIn(friends: false);
         root.Children.Add(_inPanel);
 
         _status = PixelType.Hint("", new Thickness(0, 14, 0, 0));
@@ -386,6 +389,23 @@ public sealed class LobbyWindow : Window
                     : "Aus: Freunde sehen nicht, wann du tippst.")
                 : "Freunde sehen dein Tippen nicht: Die Krabbe reagiert gerade nicht darauf. Einschalten geht im Menü der Krabbe unter „Tippen“.";
         }
+    }
+
+    /// <summary>
+    /// Allein ist der Code das Einzige, was zählt (Einladung verschicken), Chat und Emotes sähe niemand: sie fehlen.
+    /// Mit Freunden kehrt es sich um: Spieler und Chat oben, der Code nur noch für den Nachzügler weiter unten.
+    /// Umgestellt wird nur, wenn sich das ändert, nicht bei jedem Refresh.
+    /// </summary>
+    private void ArrangeIn(bool friends)
+    {
+        if (_friendsHere == friends) return;
+        _friendsHere = friends;
+        _talkBlock.Visibility = friends ? Visibility.Visible : Visibility.Collapsed;
+        _inPanel.Children.Clear();
+        if (friends) { _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); _inPanel.Children.Add(_codeBlock); }
+        else { _inPanel.Children.Add(_codeBlock); _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); }
+        _inPanel.Children.Add(_shareBlock);
+        _inPanel.Children.Add(_leaveRow);
     }
 
     private bool? _inviteFirst;
@@ -595,6 +615,7 @@ public sealed class LobbyWindow : Window
         if (inLobby)
         {
             ShowCode(_session.Code ?? "");
+            ArrangeIn(friends: _session.Players.Count > 0);
             // Ein Beitritt mit ganzer Einladung hat die Adresse gerade erst gespeichert; das Feld hinkt sonst hinterher und überschriebe sie beim Schließen.
             if (_server.Text != _settings.ServerUrl) _server.Text = _settings.ServerUrl;
             bool localOnly = Invite.IsLocalOnly(_settings.ServerUrl);
@@ -603,6 +624,8 @@ public sealed class LobbyWindow : Window
                 ? "Achtung: Die Server-Adresse zeigt auf diesen Rechner (localhost). Freunde kommen damit nicht in die Lobby."
                 : "Schick Freunden die Einladung: Sie enthält Code und Server und sagt, wo man Claude Pet lädt. "
                   + "Wer schon einmal mit dir gespielt hat, braucht nur noch den Code.";
+            // Mit Freunden in der Lobby ist die Erklärung erledigt; nur die Warnung bleibt.
+            _inviteHint.Visibility = localOnly || _session.Players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Mark(_inviteHint, localOnly);
             int count = _session.Players.Count + 1;
             // Ohne Verbindung wissen wir nicht, wer da ist: keine Zahl und kein "Noch niemand da", die beides falsch behaupteten.
@@ -613,7 +636,7 @@ public sealed class LobbyWindow : Window
             if (_session.Reconnecting)
                 _playerList.Children.Add(PixelType.Hint("Die anderen sind gleich wieder da, sobald die Verbindung steht.", new Thickness(0, 6, 0, 0)));
             else if (_session.Players.Count == 0)
-                _playerList.Children.Add(PixelType.Hint("Noch niemand da – schick die Einladung.", new Thickness(0, 6, 0, 0)));
+                _playerList.Children.Add(PixelType.Hint("Noch niemand da.", new Thickness(0, 6, 0, 0)));
         }
 
         if (!inLobby) ShowLobbies();
@@ -746,6 +769,7 @@ public sealed class LobbyWindow : Window
     /// <summary>"Etwas sagen" aus dem Menü: gleich ins Chat-Feld tippen.</summary>
     public void FocusChat()
     {
+        if (_friendsHere != true) { Announce("Noch niemand da, der es lesen könnte.", isError: false, clearAfter: true); return; } // der Chat ist allein ausgeblendet
         if (IsLoaded) _chat.Focus();
         else Loaded += (_, _) => _chat.Focus();
     }
