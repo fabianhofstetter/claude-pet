@@ -29,7 +29,8 @@ public sealed class TrayIcon : IDisposable
         };
         menu.Opening += (_, _) =>
         {
-            foreach (ToolStripItem old in menu.Items) { old.Image?.Dispose(); old.Dispose(); } // ToolStripItem.Dispose lässt das Überschriften-Bild stehen
+            // Über eine Kopie: Dispose nimmt den Eintrag selbst aus der Liste. Das Überschriften-Bild lässt es stehen.
+            foreach (var old in menu.Items.Cast<ToolStripItem>().ToArray()) { old.Image?.Dispose(); old.Dispose(); }
             menu.Items.Clear();
             Fill(menu.Items, buildMenu());
         };
@@ -65,6 +66,8 @@ public sealed class TrayIcon : IDisposable
                 target.Add(new ToolStripLabel
                 {
                     Image = PixelHeading(e.Header), DisplayStyle = ToolStripItemDisplayStyle.Image, AccessibleName = e.Header,
+                    ImageScaling = ToolStripItemImageScaling.None, // sonst staucht WinForms den Schriftzug auf Symbolgröße
+                    ImageAlign = System.Drawing.ContentAlignment.MiddleLeft,
                     Padding = new Padding(6, 6, 4, 4),
                 });
                 continue;
