@@ -24,7 +24,7 @@
 2. Die Krabbe zeigt in kurzen Sprechblasen, was man mit ihr machen kann: Streicheln, Farbe, die Frage nach dem Tippen, ihr Menü, Hochheben. Sie wartet jeweils, bis du es ausprobiert hast. Ein Rechtsklick beendet den Rundgang.
 3. Nachlesen kannst du jederzeit unter **So geht's** im Rechtsklick-Menü.
 
-Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü wie der Rechtsklick und ist auch ohne Maus erreichbar (Win+B). Ist die Krabbe versteckt, holt ein Doppelklick auf das Symbol sie zurück.
+Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü wie der Rechtsklick und ist auch ohne Maus erreichbar (Win+B). Ist die Krabbe versteckt, holt ein Klick auf das Symbol sie zurück. Solange sie weg ist, sagt der Tooltip, bis wann.
 
 ## Was die Krabbe kann
 | Aktion | Was passiert |

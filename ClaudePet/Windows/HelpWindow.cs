@@ -89,7 +89,7 @@ public sealed class HelpWindow : Window
         // Kurze Abschnitte mit Zwischenüberschrift statt einer Wand aus Fließtext: wer etwas Bestimmtes sucht, findet es beim Überfliegen.
         Section(root, "Wo wohne ich?",
             "Auch im Symbol neben der Uhr (ggf. unter ^; mit der Tastatur: Windows-Taste + B). " +
-            "Hast du mich versteckt, holt mich ein Doppelklick darauf zurück.");
+            "Hast du mich versteckt, holt mich ein Klick darauf zurück.");
         Bullets(root, "Lobby",
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein; danach kannst du auch selbst eine Lobby erstellen.",
             "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",

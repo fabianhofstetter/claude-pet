@@ -534,7 +534,7 @@ public sealed class LocalPetWindow : PetWindow
                 // Keine Antwort (Zeit um): der Hook bleibt aus, aber entschieden ist nichts; EndTour fragt beim nächsten Start nochmal.
                 if (answer is bool yes) SetTyping(yes);
                 ContinueAfterTypingQuestion();
-            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Tippen, Auf Tippen reagieren.");
+            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, beim Krabben-Symbol das Menü öffnen, dann Tippen, Auf Tippen reagieren.");
             _tourAt = double.MaxValue; // auf die Antwort warten
             return;
         }
@@ -792,21 +792,23 @@ public sealed class LocalPetWindow : PetWindow
 
         items.Add(MenuEntry.Separator());
 
-        // Alles zum Tippen an einer Stelle; "Lobby-Freunde" hängt am Hauptschalter, weil ohne Hook nichts zu zeigen ist.
-        items.Add(MenuEntry.Group("Tippen",
-            MenuEntry.Toggle("Auf Tippen reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu),
-            MenuEntry.Toggle("Zähler anzeigen", _settings.ShowCounter, on => { _settings.ShowCounter = on; _settings.Save(); if (!on) HideAmbientBubble(); }, enabled: _settings.ShowTyping),
-            MenuEntry.Toggle("Tippen für Lobby-Freunde sichtbar", _settings.ShareTyping,
-                on => { _settings.ShareTyping = on; _settings.Save(); }, enabled: _settings.ShowTyping),
-            MenuEntry.Item("Zähler zurücksetzen", () => { _keyCount = 0; _countShown = 0; ShowBubble("Ich zähle wieder bei 0", 2); },
-                enabled: _settings.ShowTyping)));
+        // Alles zum Tippen an einer Stelle. Ohne Hook gibt es weder Zähler noch etwas zu zeigen: dann steht nur der Hauptschalter da, keine grauen Einträge.
+        var typing = new List<MenuEntry> { MenuEntry.Toggle("Auf Tippen reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu) };
+        if (_settings.ShowTyping)
+            typing.AddRange(new[]
+            {
+                MenuEntry.Toggle("Zähler anzeigen", _settings.ShowCounter, on => { _settings.ShowCounter = on; _settings.Save(); if (!on) HideAmbientBubble(); }),
+                MenuEntry.Toggle("Meine Scheren für Lobby-Freunde zeigen", _settings.ShareTyping, on => { _settings.ShareTyping = on; _settings.Save(); }),
+                MenuEntry.Item("Zähler zurücksetzen", () => { _keyCount = 0; _countShown = 0; ShowBubble("Ich zähle wieder bei 0", 2); }),
+            });
+        items.Add(MenuEntry.Group("Tippen", typing.ToArray()));
 
         // Größe steht als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
         items.Add(MenuEntry.Group("Größe und Bewegung",
             // Ruhig schließt Herumlaufen ein: solange es gilt, ist der Schalter grau, statt etwas anzuzeigen, das nichts bewirkt.
             MenuEntry.Heading("Bewegung"),
-            MenuEntry.Toggle("Herumlaufen", _settings.Walking, on => { _settings.Walking = on; _settings.Save(); }, enabled: !Calm),
-            MenuEntry.Toggle("Ruhig (kein Laufen, kein Wippen)", Calm, on => { _settings.Calm = on; _settings.Save(); },
+            MenuEntry.Toggle(Calm ? "Herumlaufen (aus, solange ruhig)" : "Herumlaufen", _settings.Walking && !Calm, on => { _settings.Walking = on; _settings.Save(); }, enabled: !Calm),
+            MenuEntry.Toggle(SystemParameters.ClientAreaAnimation ? "Ruhig (kein Laufen, kein Wippen)" : "Ruhig (Windows-Animationen sind aus)", Calm, on => { _settings.Calm = on; _settings.Save(); },
                 enabled: SystemParameters.ClientAreaAnimation),
             MenuEntry.Separator(),
             MenuEntry.Heading("Größe"),
@@ -835,7 +837,7 @@ public sealed class LocalPetWindow : PetWindow
         };
         entries.AddRange(EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))));
         entries.Add(MenuEntry.Item("Alle tanzen", () => _session.SendDance()));
-        entries.Add(MenuEntry.Item("Letzten Satz nachäffen", () => _session.SendMock(), enabled: _session.LastHeard != null));
+        entries.Add(MenuEntry.Item(_session.LastHeard != null ? "Letzten Satz nachäffen" : "Letzten Satz nachäffen (noch keiner da)", () => _session.SendMock(), enabled: _session.LastHeard != null));
         return MenuEntry.Group($"Lobby ({_session.Code})", entries.ToArray());
     }
 
@@ -897,8 +899,9 @@ public sealed class LocalPetWindow : PetWindow
             if (!_hideNoticeShown)
             {
                 _hideNoticeShown = true; // einmal pro Start: sagen, wo die Krabbe jetzt wohnt
-                _tray.Notify("Ich bin im Symbol neben der Uhr. Ein Doppelklick darauf holt mich zurück (oder Rechtsklick, dann „Krabbe wieder zeigen“). Spätestens in 30 Minuten komme ich selbst.");
+                _tray.Notify("Ich bin im Symbol neben der Uhr (ggf. unter ^). Ein Klick darauf holt mich zurück. Spätestens in 30 Minuten komme ich selbst.");
             }
+            _tray.SetHint($"Versteckt bis {DateTime.Now.AddMinutes(30):HH:mm} Uhr. Klick holt mich zurück.");
             _hideTimer?.Stop();
             _hideTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
             _hideTimer.Tick += (_, _) => ToggleHidden();
@@ -909,6 +912,7 @@ public sealed class LocalPetWindow : PetWindow
             _hideTimer?.Stop();
             _hideTimer = null;
             Show(); // ShowActivated = false: nimmt keinen Fokus weg
+            _tray.SetHint(null);
             _session.SetHidden(false);
             _lastInteraction = Now; // sonst schläft sie nach 30 versteckten Minuten sofort wieder ein
             // Ungesehen läuft nichts ab: Blase und Rundgang haben dieselbe Zeit wie vor dem Verstecken.

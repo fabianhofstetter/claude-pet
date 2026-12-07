@@ -16,7 +16,7 @@ public sealed class TrayIcon : IDisposable
     private static float TextPt => 10.5f * (float)PixelType.Factor;
     private readonly NotifyIcon _icon;
 
-    public TrayIcon(Func<IReadOnlyList<MenuEntry>> buildMenu, Action onDoubleClick)
+    public TrayIcon(Func<IReadOnlyList<MenuEntry>> buildMenu, Action onActivate)
     {
         var menu = new ContextMenuStrip
         {
@@ -41,7 +41,17 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _icon.DoubleClick += (_, _) => onDoubleClick();
+        // Ein Klick genügt. Ein Doppelklick soll trotzdem nur einmal wirken, sonst holte er sie und öffnete gleich noch "So geht's".
+        long last = -10_000;
+        void Activate(MouseButtons button)
+        {
+            long now = Environment.TickCount64;
+            if (button != MouseButtons.Left || now - last < SystemInformation.DoubleClickTime) return;
+            last = now;
+            onActivate();
+        }
+        _icon.MouseClick += (_, e) => Activate(e.Button);
+        _icon.MouseDoubleClick += (_, e) => Activate(e.Button);
     }
 
     public static void Fill(ToolStripItemCollection target, IReadOnlyList<MenuEntry> entries)
@@ -107,6 +117,9 @@ public sealed class TrayIcon : IDisposable
         using var ms = new MemoryStream(CrabIcon.Ico());
         return new Icon(ms);
     }
+
+    /// <summary>Tooltip des Symbols; null = nur der Name. Versteckt sagt er, bis wann und wie sie wiederkommt.</summary>
+    public void SetHint(string? hint) => _icon.Text = hint ?? "Claude Pet";
 
     /// <summary>
     /// Kurze Sprechblase des Betriebssystems, z. B. "ich bin hier": die Krabbe selbst ist dann weg.
