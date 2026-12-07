@@ -45,6 +45,8 @@ public sealed class LobbyWindow : Window
     private StackPanel _shareBlock = null!;
     private DockPanel _leaveRow = null!;
     private bool? _friendsHere;
+    private DockPanel _whoRow = null!;
+    private bool _firstVisit; // Name noch nie bestätigt: nur das Namensfeld, ohne "Du bist …"-Zeile
     private readonly TextBlock _playersHeader, _status;
     private readonly Border _codeHost = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private string? _codeShown;
@@ -128,15 +130,16 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetName(_editBtn, "Name, Farbe und Zubehör deiner Krabbe ändern");
         DockPanel.SetDock(_editBtn, Dock.Right);
         _editBtn.Click += (_, _) => SetEditing(_editPanel.Visibility != Visibility.Visible);
-        var whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-        whoRow.Children.Add(_editBtn);
-        whoRow.Children.Add(who);
-        _identityPanel.Children.Add(whoRow);
+        _whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+        _whoRow.Children.Add(_editBtn);
+        _whoRow.Children.Add(who);
+        _identityPanel.Children.Add(_whoRow);
 
         _editPanel.Visibility = Visibility.Collapsed;
         _editPanel.Margin = new Thickness(0, 6, 0, 0);
-        _editPanel.Children.Add(PixelType.Hint("So sehen dich die anderen in der Lobby.", new Thickness(0, 0, 0, 4)));
+        _editPanel.Children.Add(PixelType.Label("Dein Name in der Lobby", new Thickness(0, 0, 0, 4)));
         _editPanel.Children.Add(_name);
+        _lookPanel.Children.Add(PixelType.Label("Farbe", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_swatches);
         _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_hats);
@@ -146,11 +149,15 @@ public sealed class LobbyWindow : Window
         BuildHats();
         // Beim ersten Mal steht das Namensfeld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
         // Farbe hat der Rundgang schon gefragt, Zubehör findet, wer "Ändern" öffnet: so bleibt die Einladung ohne Scrollen im Bild.
+        // Nur das Feld mit Beschriftung: kein "Du bist Krabbe" über "Krabbe" im Feld und kein "Fertig", bevor man etwas getan hat.
+        // Erstellen oder Beitreten bestätigt den Namen; dann wird daraus die Zeile "Du bist … · Ändern" (siehe Refresh).
         if (!settings.NameChosen)
         {
+            _firstVisit = true;
+            _whoRow.Visibility = Visibility.Collapsed;
             _editPanel.Visibility = Visibility.Visible;
+            _editPanel.Margin = new Thickness(0, 14, 0, 0);
             _lookPanel.Visibility = Visibility.Collapsed;
-            _editBtn.Content = DoneLabel;
         }
 
         // Es gibt keinen voreingestellten Server: die Adresse kommt mit der ersten Einladung. Eintippen muss sie nur, wer einen eigenen betreibt.
@@ -704,6 +711,14 @@ public sealed class LobbyWindow : Window
         _outPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
         _inPanel.Visibility = inLobby ? Visibility.Visible : Visibility.Collapsed;
         _identityIntro.Visibility = inLobby || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
+        if (_firstVisit && _settings.NameChosen)
+        {
+            // Name bestätigt (erstellt oder beigetreten): das Feld klappt zur Zeile "Du bist … · Ändern" zusammen.
+            _firstVisit = false;
+            _whoRow.Visibility = Visibility.Visible;
+            _editPanel.Visibility = Visibility.Collapsed;
+            _editPanel.Margin = new Thickness(0, 6, 0, 0);
+        }
         _joinBtn.IsEnabled = !_session.Busy;
         _createBtn.IsEnabled = !_session.Busy && ServerKnown;
 
