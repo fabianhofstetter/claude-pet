@@ -28,6 +28,7 @@ public static class PixelTheme
             xaml = xaml.Replace("<Grid Width=\"22\" Height=\"22\"", $"<Grid Width=\"{S(22)}\" Height=\"{S(22)}\"")
                        .Replace("<Grid Width=\"40\" Height=\"40\"", $"<Grid Width=\"{S(40)}\" Height=\"{S(40)}\"")
                        .Replace("<Grid Width=\"16\" Height=\"16\"", $"<Grid Width=\"{S(16)}\" Height=\"{S(16)}\"")
+                       .Replace("Margin=\"6,6,6,14\"", $"Margin=\"6,6,6,{S(14)}\"") // Platz fürs Häkchen unter dem Zubehör-Bild
                        .Replace("ScaleX=\"2\" ScaleY=\"2\"", $"ScaleX=\"{N(unit)}\" ScaleY=\"{N(unit)}\"")
                        .Replace("Property=\"Width\" Value=\"14\"", $"Property=\"Width\" Value=\"{S(14)}\"")
                        .Replace("Property=\"MinWidth\" Value=\"200\"", $"Property=\"MinWidth\" Value=\"{S(200)}\"")
@@ -54,7 +55,7 @@ public static class PixelTheme
             .Replace("\"White\"", $"\"{window}\"")
             .Replace("#3A2A22", text).Replace("#6B5B52", text)
             .Replace("#FAF7F2", window).Replace("#F1E4D7", window)
-            .Replace("#D8C9BA", text)
+            .Replace("#D8C9BA", text).Replace("#8C7A6E", text)
             .Replace("#B4583B", highlight)
             .Replace("#7A6B62", Palette.HexOf(SystemColors.GrayTextColor)); // Ausgegrautes im Menü
     }
@@ -146,6 +147,37 @@ public static class PixelTheme
     <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
 
+  <!-- Leiser Knopf für Nebensachen: unterstrichene Tinte ohne Rahmen und Schatten, damit neben der Hauptaktion nicht alles gleich laut ist.
+       Hover und Druck dunkeln wie beim großen Knopf eine Deckschicht ab, der Tastaturring ist derselbe. -->
+  <Style x:Key="QuietButton" TargetType="Button">
+    <Setter Property="Foreground" Value="#3A2A22"/>
+    <Setter Property="Padding" Value="6,4"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource PixelFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Rectangle x:Name="Overlay" Fill="#3A2A22" Opacity="0"/>
+            <Border Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock"><Setter Property="TextDecorations" Value="Underline"/></Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Overlay" Property="Opacity" Value="0.12"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Overlay" Property="Opacity" Value="0.24"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Schließen in der Titelleiste (siehe PixelChrome): Pixel-X, beim Überfahren invertiert wie die Markierung im Menü -->
   <Style x:Key="PixelCaptionButton" TargetType="Button">
     <Setter Property="IsTabStop" Value="False"/>
@@ -164,6 +196,10 @@ public static class PixelTheme
             </Path>
           </Grid>
           <ControlTemplate.Triggers>
+            <!-- Derselbe Knopf als Minimieren: ein Strich statt des X (Content="min"). -->
+            <Trigger Property="Content" Value="min">
+              <Setter TargetName="X" Property="Data" Value="M0,5h7v1h-7z M0,0h0v0h0z M7,6h0v0h0z"/>
+            </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Bd" Property="Background" Value="#3A2A22"/>
               <Setter TargetName="X" Property="Fill" Value="#FAF7F2"/>
@@ -281,7 +317,7 @@ public static class PixelTheme
   </Style>
   <Style x:Key="PixelScrollThumb" TargetType="Thumb">
     <Setter Property="Template">
-      <Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="#3A2A22" Margin="3,0"/></ControlTemplate></Setter.Value>
+      <Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="#8C7A6E" Margin="3,0"/></ControlTemplate></Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="ScrollBar">
@@ -324,6 +360,33 @@ public static class PixelTheme
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.28"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Auswahl mit Bild (Zubehör): Rahmen um die gewählte, das Häkchen in der Ecke neben dem Bild statt darüber. -->
+  <Style x:Key="PictureChoice" TargetType="RadioButton">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource PixelFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Rectangle x:Name="Overlay" Fill="#3A2A22" Opacity="0"/>
+            <Border x:Name="Ring" BorderBrush="#3A2A22" BorderThickness="2" Visibility="Collapsed"/>
+            <ContentPresenter Margin="6,6,6,14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Path x:Name="Check" Visibility="Collapsed" Width="14" Height="10" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  Margin="0,0,4,4" Fill="#3A2A22" RenderOptions.EdgeMode="Aliased"
+                  Data="M6,0h1v1h-1z M5,1h2v1h-2z M0,2h1v1h-1z M4,2h2v1h-2z M0,3h2v1h-2z M3,3h2v1h-2z M1,4h3v1h-3z"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Overlay" Property="Opacity" Value="0.08"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

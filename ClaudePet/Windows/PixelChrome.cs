@@ -78,6 +78,16 @@ public static class PixelChrome
         DockPanel.SetDock(close, Dock.Right);
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(close);
+        // Die Fenster liegen immer im Vordergrund: wer das darunter braucht, ohne zu schließen, legt sie ab.
+        if (w.ResizeMode == ResizeMode.CanMinimize)
+        {
+            var min = new Button { Style = (Style)w.FindResource("PixelCaptionButton"), Width = close.Width, Tag = close.Tag, Content = "min" };
+            System.Windows.Automation.AutomationProperties.SetName(min, "Fenster minimieren");
+            WindowChrome.SetIsHitTestVisibleInChrome(min, true);
+            min.Click += (_, _) => w.WindowState = WindowState.Minimized;
+            DockPanel.SetDock(min, Dock.Right);
+            row.Children.Add(min);
+        }
         row.Children.Add(icon);
         row.Children.Add(title);
 

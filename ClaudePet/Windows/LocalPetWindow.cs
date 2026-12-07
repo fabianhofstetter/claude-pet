@@ -187,6 +187,8 @@ public sealed class LocalPetWindow : PetWindow
 
     private static double BadgeSize => PixelType.Scaled(24);
     private Button? _helpBadge;
+    // Solange das "?" über ihr steht, wartet sie länger: sonst rutscht es weg, während man darauf zielt.
+    protected override double DodgeAfter => _helpBadge != null ? 4 : base.DodgeAfter;
 
     /// <summary>
     /// Die Gesten und das Menü hat kein Zeichen an der Krabbe: wer die Blasen des Rundgangs verpasst, fände sie nur durch Zufall.
@@ -474,7 +476,7 @@ public sealed class LocalPetWindow : PetWindow
         Tour.Stroke => "Hallo! Streichle mich: Maus hin und her. Keine Lust? Rechtsklick.",
         // Gelobt wird nur, was wirklich passiert ist: ging es weiter, weil niemand gestreichelt hat, ohne "Schön!".
         Tour.Lift => _tourStepDone ? "Schön! Zieh mich hoch und lass los." : "Noch was: Zieh mich hoch und lass los.",
-        Tour.Typing => "Ich zähle, wie oft du tippst. Nie, was.",
+        Tour.Typing => "Beim Tippen wackle ich mit und zähle. Nie, was.",
         Tour.Menu => "Rechtsklick öffnet mein Menü: Lobby, Verstecken und mehr.", // wo sie versteckt wohnt, sagt ToggleHidden
         _ => "",
     };
@@ -528,7 +530,7 @@ public sealed class LocalPetWindow : PetWindow
         if (_tour == Tour.Typing && _typingUndecided)
         {
             // Der Hook hängt erst nach einem Ja. Ohne Antwort (45 s) oder bei Rechtsklick bleibt er aus.
-            ShowChoice("Soll ich mitzählen, wie oft du tippst? Welche Taste, merke ich mir nie.", "Ja", "Nein danke", answer =>
+            ShowChoice("Soll ich beim Tippen mit den Scheren wackeln und mitzählen? Welche Taste, merke ich mir nie.", "Ja", "Nein danke", answer =>
             {
                 Interact();
                 // Keine Antwort (Zeit um): der Hook bleibt aus, aber entschieden ist nichts; EndTour fragt beim nächsten Start nochmal.
@@ -541,7 +543,7 @@ public sealed class LocalPetWindow : PetWindow
         if (_tour == Tour.Color)
         {
             // Zufällig vergeben ist die Farbe schon (AppSettings): wer nichts wählt, behält sie.
-            ShowColorChoice("Welche Farbe soll ich haben?", _settings.Color, key =>
+            ShowColorChoice("Welche Farbe soll ich haben? Geht später auch unter „Lobby …“.", _settings.Color, key =>
             {
                 Interact();
                 if (key != null && key != _settings.Color)
@@ -973,6 +975,7 @@ public sealed class LocalPetWindow : PetWindow
         Interact();
         if (_lobbyWindow is { IsLoaded: true })
         {
+            if (_lobbyWindow.WindowState == WindowState.Minimized) _lobbyWindow.WindowState = WindowState.Normal;
             _lobbyWindow.Activate();
             return;
         }

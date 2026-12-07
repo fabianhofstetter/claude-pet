@@ -65,6 +65,25 @@ public sealed class LobbySession
     /// <summary>Was zuletzt jemand anderes gesagt hat: zum Nachäffen.</summary>
     public string? LastHeard { get; private set; }
 
+    /// <summary>Eine Chat-Zeile zum Nachlesen; PlayerId null = selbst gesagt.</summary>
+    public sealed record ChatLine(string? PlayerId, string Name, string Text);
+
+    private const int ChatKept = 20;
+    private readonly List<ChatLine> _chat = new();
+
+    /// <summary>Die letzten Zeilen, nur im Speicher und nur bis zum Verlassen: eine Blase ist nach Sekunden weg, wer wegschaute, liest hier nach.</summary>
+    public IReadOnlyList<ChatLine> ChatLog => _chat.Where(l => l.PlayerId == null || !_muted.Contains(l.PlayerId)).ToList();
+
+    /// <summary>Angefangener Satz im Chat-Feld: bleibt, wenn das Lobby-Fenster zugeht.</summary>
+    public string ChatDraft { get; set; } = "";
+
+    private void Remember(ChatLine line)
+    {
+        _chat.Add(line);
+        if (_chat.Count > ChatKept) _chat.RemoveAt(0);
+        Changed?.Invoke();
+    }
+
     private string? _rejoinKey;
     private Task _stateSend = Task.CompletedTask;
 
@@ -207,6 +226,7 @@ public sealed class LobbySession
         {
             if (muted) { _muted.Remove(id); if (!_hidden) w.Show(); }
             else { _muted.Add(id); w.Hide(); }
+            Changed?.Invoke(); // der Chatverlauf blendet ihre Zeilen mit aus
         }));
         return list;
     }
@@ -222,6 +242,7 @@ public sealed class LobbySession
         _lastChat = now;
         _ = _client.SendAsync(new NetMessage { Type = MessageTypes.Chat, Text = text });
         Said?.Invoke(text);
+        Remember(new ChatLine(null, "Du", text));
         return true;
     }
 
@@ -379,6 +400,7 @@ public sealed class LobbySession
                 {
                     LastHeard = Protocol.SanitizeChat(said);
                     speaker.ShowBubble(LastHeard, 5);
+                    Remember(new ChatLine(m.Id, _players.FirstOrDefault(p => p.Id == m.Id)?.Name ?? "Krabbe", LastHeard));
                 }
                 break;
 
@@ -515,6 +537,8 @@ public sealed class LobbySession
         Code = null;
         MyId = null;
         LastHeard = null;
+        _chat.Clear();
+        ChatDraft = "";
         _rejoinKey = null;
         Changed?.Invoke();
     }

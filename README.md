@@ -52,11 +52,11 @@ Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**:
 2. **Freunde einladen:** **Einladung kopieren** (im Lobby-Fenster oder im Rechtsklick-Menü) und verschicken. Der kopierte Text sagt, wo es die App gibt und was man einfügt; in der letzten Zeile steht `CODE@wss://server/ws`.
 3. **Beitreten:** Deine Freunde fügen die Einladung im Lobby-Fenster ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, fragt die Krabbe von selbst in einer Sprechblase, ob du beitreten willst (nur wenn sie gerade nichts anderes sagt und du in keiner Lobby bist); im Lobby-Fenster steht sie außerdem bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
 
-**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
+**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Das Lobby-Fenster zeigt darüber die letzten 20 Zeilen zum Nachlesen (nur im Arbeitsspeicher, bis du die Lobby verlässt); **Lobby verlassen** will dort ein zweites Mal geklickt werden. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
 **Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden (Standard: aus; ohne Haken kommt nur hinein, wer die Einladung hat), stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
 
-Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby: Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
+Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
 
 Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
 
@@ -74,7 +74,7 @@ Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
 - Ist in Windows *Animationen* ausgeschaltet, gilt automatisch der Ruhig-Modus.
 - Die Windows-Einstellung *Textgröße* (Barrierefreiheit) gilt für Sprechblasen, Menü und Fenster. Sie wird beim Start gelesen.
 - Alles im Menü ist auch über das Symbol im Infobereich per Tastatur erreichbar.
-- Verpasste Meldungen zeigt **Letzte Sprechblase nochmal**.
+- Verpasste Meldungen zeigt **Letzte Sprechblase nochmal**, verpasste Chat-Zeilen stehen im Lobby-Fenster.
 
 ## Eigener Lobby-Server
 Der Server ist klein und läuft auch auf einem Raspberry Pi. Von außen erreichbar machen ihn zum Beispiel ein Tailscale Funnel oder ein Reverse Proxy mit TLS (`wss://`).

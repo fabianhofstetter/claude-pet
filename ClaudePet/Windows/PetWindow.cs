@@ -234,7 +234,7 @@ public class PetWindow : Window
         return new Point((p.X - _mon.Work.Left) / _mon.Scale, (p.Y - _mon.Work.Top) / _mon.Scale);
     }
 
-    private const double DodgeAfter = 1.5; // so lange ruht der Zeiger auf ihr, bevor sie Platz macht: genug Zeit, um nach dem Hinfahren rechts zu klicken
+    protected virtual double DodgeAfter => 1.5; // so lange ruht der Zeiger auf ihr, bevor sie Platz macht: genug Zeit, um nach dem Hinfahren rechts zu klicken
     private Point _restPos;
     private double _restSince = Now;
     /// <summary>Zuletzt gestreichelt: Wer gerade streichelt, will nicht, dass sie wegläuft.</summary>
@@ -418,6 +418,13 @@ public class PetWindow : Window
         _choiceRow.Children.Clear();
         _choiceRow.Children.Add(ChoiceButton(yes, true));
         _choiceRow.Children.Add(ChoiceButton(no, false));
+        // Wer die Blase nicht anklicken kann, sieht auch, wo es weitergeht (Screenreader bekommen mit "spoken" den ganzen Weg).
+        if (spoken != null)
+            _choiceRow.Children.Add(new TextBlock
+            {
+                Text = "Ohne Maus: Windows-Taste + B", FontSize = PixelType.Scaled(11), Foreground = Palette.HintBrush,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 0),
+            });
         _choiceRow.Visibility = Visibility.Visible;
         _bubble.IsHitTestVisible = true;
         _bubble.UpdateLayout();

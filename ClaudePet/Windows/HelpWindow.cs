@@ -18,15 +18,15 @@ public sealed class HelpWindow : Window
     {
         var rows = new List<(string, string)>
         {
-            ("Maus über mich hin und her", "Streicheln, es gibt Herzchen"),
+            ("Maus hin und her", "Streicheln, es gibt Herzchen"),
             ("Klicken", "Ich freue mich kurz"),
-            ("Maus kurz auf mir ruhen lassen", "Ich mache Platz für Klicks darunter"),
+            ("Zeiger ruhen lassen", "Ich mache Platz für Klicks"),
             ("Ziehen und loslassen", "Ich falle wieder runter"),
             ("Schwungvoll loslassen", "Ich fliege und pralle ab"),
         };
         if (Interop.Native.Monitors().Count > 1)
-            rows.Add(("Auf anderen Bildschirm ziehen", "Ich wohne jetzt dort"));
-        rows.Add(("Tippen (irgendwo)", typingOn ? "Scheren wackeln, der Zähler zählt" : "Gerade aus. An: Menü, „Tippen“"));
+            rows.Add(("Zum anderen Monitor", "Ich wohne jetzt dort"));
+        rows.Add(("Tippen (irgendwo)", typingOn ? "Scheren wackeln, ich zähle" : "Aus (an: Menü, „Tippen“)"));
         rows.Add(("60 Sekunden nichts tun", "Ich schlafe ein (Zzz)"));
         rows.Add(("Rechtsklick", "Mein Menü: Lobby, Verstecken …"));
         return rows.ToArray();
@@ -71,12 +71,12 @@ public sealed class HelpWindow : Window
             var gesture = new TextBlock
             {
                 Text = rows[i].Gesture, FontWeight = FontWeights.SemiBold, FontSize = PixelType.Body, Foreground = Ink,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 8),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 6),
             };
             var effect = new TextBlock
             {
                 Text = rows[i].Effect, FontSize = PixelType.Body, Foreground = Hint,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
             };
             Grid.SetRow(gesture, i);
             Grid.SetRow(effect, i);
@@ -87,16 +87,16 @@ public sealed class HelpWindow : Window
         root.Children.Add(grid);
 
         // Kurze Abschnitte mit Zwischenüberschrift statt einer Wand aus Fließtext: wer etwas Bestimmtes sucht, findet es beim Überfliegen.
+        // Was man selten nachschlägt, ist zugeklappt: so passt die Hilfe auch auf kleine Bildschirme.
         Section(root, "Wo wohne ich?",
-            "Auch im Symbol neben der Uhr (ggf. unter ^; mit der Tastatur: Windows-Taste + B). " +
-            "Hast du mich versteckt, holt mich ein Klick darauf zurück.");
-        Bullets(root, "Lobby",
+            "Auch im Symbol neben der Uhr (ggf. unter ^, per Tastatur: Windows-Taste + B). Ein Klick darauf holt mich aus dem Versteck.");
+        Fold(root, "Lobby", Bullets(
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein; danach kannst du auch selbst eine Lobby erstellen.",
             "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",
-            "Im Lobby-Fenster (vieles auch im Menü unter „Lobby“): chatten (als Sprechblase über deiner Krabbe), Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen.");
-        Section(root, "Tippen",
+            "Im Lobby-Fenster (vieles auch im Menü unter „Lobby“): chatten (als Sprechblase über deiner Krabbe, der Verlauf steht im Fenster), Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen."));
+        Fold(root, "Tippen", PixelType.Hint(
             "Ich merke nur, dass eine Taste gedrückt wurde, nie welche. " +
-            "Freunde in einer Lobby sehen es nur, wenn du es erlaubst.");
+            "Freunde in einer Lobby sehen es nur, wenn du es erlaubst."));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var again = new Button { Content = "Rundgang nochmal", Margin = new Thickness(0, 0, 10, 0) };
@@ -112,7 +112,7 @@ public sealed class HelpWindow : Window
     private static void Section(Panel parent, string heading, string text) => AddHeading(parent, heading, PixelType.Hint(text));
 
     /// <summary>Drei Gedanken statt sieben Zeilen am Stück; die Punkte stehen in einer eigenen Spalte, damit umbrochene Zeilen unter dem Text einrücken.</summary>
-    private static void Bullets(Panel parent, string heading, params string[] items)
+    private static Grid Bullets(params string[] items)
     {
         var list = new Grid();
         list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -128,8 +128,11 @@ public sealed class HelpWindow : Window
             list.Children.Add(dot);
             list.Children.Add(text);
         }
-        AddHeading(parent, heading, list);
+        return list;
     }
+
+    private static void Fold(Panel parent, string heading, UIElement body) =>
+        parent.Children.Add(new Expander { Header = heading, Content = body, Margin = new Thickness(0, 10, 0, 0) });
 
     private static void AddHeading(Panel parent, string heading, UIElement body)
     {
