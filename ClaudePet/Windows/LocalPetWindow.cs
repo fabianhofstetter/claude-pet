@@ -486,7 +486,7 @@ public sealed class LocalPetWindow : PetWindow
         _tourStepDone = done;
         _tour = _tour switch
         {
-            // Das Menü kommt gleich nach dem ersten Streicheln: es ist der Ausweg (Verstecken, Beenden) und stand als Letztes erst nach gut einer Minute.
+            // Den Ausweg (Rechtsklick) nennt schon die erste Blase; die Menü-Blase folgt beim ersten Mal erst nach Farbe und Tipp-Frage.
             // Die Farbe wählt, wer die Krabbe zum ersten Mal sieht; "Rundgang nochmal" fragt nicht erneut.
             Tour.Stroke => _settings.Welcomed ? Tour.Menu : Tour.Color,
             // Beim ersten Mal kommt die Tipp-Frage gleich nach der Farbe, solange die Person noch hinschaut; beim Wiederholen steht Tippen am Ende.
