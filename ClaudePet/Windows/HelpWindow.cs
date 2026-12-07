@@ -13,20 +13,24 @@ public sealed class HelpWindow : Window
     private static Brush Hint => Palette.HintBrush;
 
     // Der Hinweis auf den anderen Bildschirm steht nur da, wo es einen gibt; Tippen sagt, ob es gerade an ist.
-    private static (string Gesture, string Effect)[] MakeRows(bool typingOn) => new[]
+    // Wirkungen kurz halten (ein paar Wörter): die Tabelle wird überflogen, nicht gelesen.
+    private static (string Gesture, string Effect)[] MakeRows(bool typingOn)
     {
-        ("Maus über mich hin und her", "Ich werde gestreichelt, es gibt Herzchen"),
-        ("Klicken", "Ich freue mich kurz"),
-        ("Maus kurz auf mir ruhen lassen", "Ich mache Platz, damit du anklicken kannst, was unter mir liegt"),
-        ("Ziehen und loslassen", Interop.Native.Monitors().Count > 1
-            ? "Hochheben – ich falle wieder runter. Schwungvoll losgelassen, fliege ich und pralle von den Rändern ab. Auf einen anderen Bildschirm gezogen, wohne ich dort (auch über mein Menü)"
-            : "Hochheben – ich falle wieder runter. Schwungvoll losgelassen, fliege ich und pralle von den Rändern ab"),
-        ("Tippen (irgendwo)", typingOn
-            ? "Meine Scheren wackeln, der Zähler zählt"
-            : "Gerade nichts: Das ist ausgeschaltet. Einschalten geht in meinem Menü unter Tippen"),
-        ("60 Sekunden nichts tun", "Ich schlafe ein (Zzz)"),
-        ("Rechtsklick", "Mein Menü: Verstecken (auch die Gäste), Lobby, Tippen, Größe und Bewegung, Beenden"),
-    };
+        var rows = new List<(string, string)>
+        {
+            ("Maus über mich hin und her", "Streicheln, es gibt Herzchen"),
+            ("Klicken", "Ich freue mich kurz"),
+            ("Maus kurz auf mir ruhen lassen", "Ich mache Platz für Klicks darunter"),
+            ("Ziehen und loslassen", "Ich falle wieder runter"),
+            ("Schwungvoll loslassen", "Ich fliege und pralle ab"),
+        };
+        if (Interop.Native.Monitors().Count > 1)
+            rows.Add(("Auf anderen Bildschirm ziehen", "Ich wohne jetzt dort"));
+        rows.Add(("Tippen (irgendwo)", typingOn ? "Scheren wackeln, der Zähler zählt" : "Gerade aus. An: Menü, „Tippen“"));
+        rows.Add(("60 Sekunden nichts tun", "Ich schlafe ein (Zzz)"));
+        rows.Add(("Rechtsklick", "Mein Menü: Lobby, Verstecken …"));
+        return rows.ToArray();
+    }
 
     public HelpWindow(string colorKey, bool typingOn, Action replayTour)
     {
@@ -88,8 +92,8 @@ public sealed class HelpWindow : Window
             "Hast du mich versteckt, holt mich ein Doppelklick darauf zurück.");
         Bullets(root, "Lobby",
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein; danach kannst du auch selbst eine Lobby erstellen.",
-            "Chatten unter „Etwas sagen“ (als Sprechblase über deiner Krabbe). Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken.",
-            "Im Menü unter „Lobby“: Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen.");
+            "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",
+            "Im Lobby-Fenster: chatten (als Sprechblase über deiner Krabbe), Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen.");
         Section(root, "Tippen",
             "Ich merke nur, dass eine Taste gedrückt wurde, nie welche. " +
             "Freunde in einer Lobby sehen es nur, wenn du es erlaubst.");
