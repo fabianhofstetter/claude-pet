@@ -55,7 +55,8 @@ public static class PixelTheme
             .Replace("#3A2A22", text).Replace("#6B5B52", text)
             .Replace("#FAF7F2", window).Replace("#F1E4D7", window)
             .Replace("#D8C9BA", text)
-            .Replace("#B4583B", highlight);
+            .Replace("#B4583B", highlight)
+            .Replace("#7A6B62", Palette.HexOf(SystemColors.GrayTextColor)); // Ausgegrautes im Menü
     }
 
     // Häkchen (7x5) und Dreiecke sind unten als Rechtecke aus ganzen Einheiten gezeichnet, ohne Kantenglättung bleiben sie scharf.
@@ -483,10 +484,10 @@ public static class PixelTheme
               <Setter TargetName="Bd" Property="Background" Value="#B4583B"/>
               <Setter Property="Foreground" Value="White"/>
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.5"/></Trigger>
+            <!-- Ausgegraut wie im Tray-Menü: eigene Farbe (4,8:1) statt halber Deckkraft, der Grund in der Beschriftung bleibt lesbar -->
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#7A6B62"/></Trigger>
             <!-- Abschnittsbeschriftung: gesperrt, aber voll lesbar (6,1:1), nicht auf halbe Deckkraft gedimmt -->
             <Trigger Property="Tag" Value="heading">
-              <Setter TargetName="Root" Property="Opacity" Value="1"/>
               <Setter Property="Foreground" Value="#6B5B52"/>
               <Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
