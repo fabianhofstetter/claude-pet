@@ -21,7 +21,7 @@
    **Windows blockiert die Datei?** Das ist Microsoft SmartScreen: Es warnt bei Programmen, die nicht signiert sind und die noch wenige heruntergeladen haben. Die Krabbe ist harmlos, der Quellcode liegt hier offen. So geht sie trotzdem auf, pro Datei nur einmal:
    - Im blauen Fenster auf *Weitere Informationen* klicken, dann auf *Trotzdem ausführen*.
    - Oder vorher: Rechtsklick auf `ClaudePet.exe` → *Eigenschaften* → unten bei *Sicherheit* den Haken *Zulassen* setzen → *OK*.
-2. Die Krabbe zeigt in kurzen Sprechblasen, was man mit ihr machen kann: Streicheln, ihr Menü, Hochheben, Tippen. Sie wartet jeweils, bis du es ausprobiert hast. Ein Rechtsklick beendet den Rundgang.
+2. Die Krabbe zeigt in kurzen Sprechblasen, was man mit ihr machen kann: Streicheln, Farbe, die Frage nach dem Tippen, ihr Menü, Hochheben. Sie wartet jeweils, bis du es ausprobiert hast. Ein Rechtsklick beendet den Rundgang.
 3. Nachlesen kannst du jederzeit unter **So geht's** im Rechtsklick-Menü.
 
 Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü wie der Rechtsklick und ist auch ohne Maus erreichbar (Win+B). Ist die Krabbe versteckt, holt ein Doppelklick auf das Symbol sie zurück.

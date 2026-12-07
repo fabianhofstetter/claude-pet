@@ -15,7 +15,7 @@ public sealed class LocalPetWindow : PetWindow
     private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing, Dance }
 
     // Rundgang beim ersten Start: die Krabbe sagt, was man mit ihr machen kann, und wartet jeweils, bis man es probiert hat.
-    private enum Tour { Off, Stroke, Color, Lift, Typing, Menu }
+    private enum Tour { Off, Stroke, Color, Lift, Typing, Menu, Done }
 
     private const double WalkSpeed = 45;      // DIP pro Sekunde
     private const double Gravity = 3000;      // DIP pro s²
@@ -40,6 +40,7 @@ public sealed class LocalPetWindow : PetWindow
     /// <summary>Ruhig-Modus: eingestellt oder von Windows verlangt (Animationen aus).</summary>
     private bool Calm => _settings.Calm || !SystemParameters.ClientAreaAnimation;
     private bool _lateAsk; // die Tipp-Frage wird nachgeholt, ohne den restlichen Rundgang
+    private bool _skipRest; // per Rechtsklick abgekürzt: nach der Tipp-Frage ist Schluss
     private double _hiddenAt;
     private bool _typingUndecided;// erster Start: Zustimmung zum Tastatur-Hook steht noch aus
     private double _counterAt = -100;
@@ -93,8 +94,8 @@ public sealed class LocalPetWindow : PetWindow
         {
             // Der Menü-Hinweis bittet um genau diesen Rechtsklick: erledigt, weiter mit Hochheben ("Schön!"). Nach ihm steht schon Lift an, aber noch nicht gezeigt.
             if (_tour == Tour.Menu || (_tour == Tour.Lift && _tourShown == 0)) { _tour = Tour.Lift; _tourStepDone = true; _tourAt = Now + 2; }
-            // Wer das Menü sonst findet, erkundet allein weiter: Streicheln, Menü und Hochheben sind erledigt. Die Tipp-Frage bleibt, sonst kommt sie erst beim nächsten Start.
-            else if (_tour is Tour.Stroke or Tour.Color or Tour.Lift) { _tour = Tour.Typing; _tourShown = 0; _tourAt = Now + 6; }
+            // Wer das Menü sonst findet, erkundet allein weiter. Nur die noch nie gestellte Tipp-Frage bleibt, sonst käme sie erst beim nächsten Start.
+            else if (_tour is Tour.Stroke or Tour.Color && _typingUndecided) { _tour = Tour.Typing; _skipRest = true; _tourShown = 0; _tourAt = Now + 6; }
             else if (_tour != Tour.Off) EndTour();
             Interact(); // wer mit ihr redet, schläft nicht gleich ein; weckt sie auch
             HideBubbleUnlessAsking(); // der Menü-Hinweis stünde sonst halb unter dem Menü
@@ -463,17 +464,18 @@ public sealed class LocalPetWindow : PetWindow
     {
         Interact(); // "Rundgang nochmal" aus der Hilfe: eine schlafende Krabbe wacht dafür auf
         _tour = Tour.Stroke;
+        _skipRest = false;
         _tourShown = 0;
         _tourAt = Now + delay;
     }
 
     private string TourText(Tour t) => t switch
     {
-        Tour.Stroke => "Hallo! Streichle mich: Maus hin und her.",
+        Tour.Stroke => "Hallo! Streichle mich: Maus hin und her. Keine Lust? Rechtsklick.",
         // Gelobt wird nur, was wirklich passiert ist: ging es weiter, weil niemand gestreichelt hat, ohne "Schön!".
         Tour.Lift => _tourStepDone ? "Schön! Zieh mich hoch und lass los." : "Noch was: Zieh mich hoch und lass los.",
         Tour.Typing => "Ich zähle, wie oft du tippst. Nie, was.",
-        Tour.Menu => "Rechtsklick öffnet mein Menü: Lobby, Verstecken und mehr. Versteckt? Ich wohne auch im Symbol neben der Uhr.",
+        Tour.Menu => "Rechtsklick öffnet mein Menü: Lobby, Verstecken und mehr.", // wo sie versteckt wohnt, sagt ToggleHidden
         _ => "",
     };
 
@@ -487,9 +489,11 @@ public sealed class LocalPetWindow : PetWindow
             // Das Menü kommt gleich nach dem ersten Streicheln: es ist der Ausweg (Verstecken, Beenden) und stand als Letztes erst nach gut einer Minute.
             // Die Farbe wählt, wer die Krabbe zum ersten Mal sieht; "Rundgang nochmal" fragt nicht erneut.
             Tour.Stroke => _settings.Welcomed ? Tour.Menu : Tour.Color,
-            Tour.Color => Tour.Menu,
+            // Beim ersten Mal kommt die Tipp-Frage gleich nach der Farbe, solange die Person noch hinschaut; beim Wiederholen steht Tippen am Ende.
+            Tour.Color => Tour.Typing,
+            Tour.Typing => _settings.Welcomed ? Tour.Done : Tour.Menu,
             Tour.Menu => Tour.Lift,
-            Tour.Lift => Tour.Typing,
+            Tour.Lift => _settings.Welcomed ? Tour.Typing : Tour.Done,
             _ => Tour.Off,
         };
         _tourShown = 0;
@@ -551,11 +555,20 @@ public sealed class LocalPetWindow : PetWindow
             _tourAt = double.MaxValue; // auf die Antwort warten
             return;
         }
+        if (_tour == Tour.Done)
+        {
+            EndTour(); // zuerst: bei offener Tipp-Frage räumt EndTour die Blase weg
+            Hop();
+            var type = _settings.ShowTyping ? " Tipp mal was." : "";
+            var rest = _helpBadge != null ? "Den Rest verrät gleich mein „?“." : "Den Rest findest du in meinem Menü unter „So geht's“.";
+            ShowBubble($"Fertig!{type} {rest}", 9, BubbleLevel.Important);
+            return;
+        }
         if (_tour == Tour.Menu)
         {
-            // Der wichtigste Hinweis (Menü, Verstecken, Tray) bleibt länger stehen als die Gesten: er ist der Ausweg. Danach geht es mit den Gesten weiter.
-            ShowBubble(TourText(_tour), 14, BubbleLevel.Important);
-            NextTourStep(16, done: false);
+            // Der Menü-Hinweis bleibt länger stehen als die Gesten: er ist der Ausweg. Danach geht es mit den Gesten weiter.
+            ShowBubble(TourText(_tour), 10, BubbleLevel.Important);
+            NextTourStep(12, done: false);
             return;
         }
         // Zwei Hinweise ohne Reaktion: die Person will diese Geste gerade nicht, also weiter.
@@ -569,7 +582,7 @@ public sealed class LocalPetWindow : PetWindow
     private void ContinueAfterTypingQuestion()
     {
         if (_tour != Tour.Typing) return;
-        if (_lateAsk) EndTour(); else NextTourStep(1.5);
+        if (_lateAsk || _skipRest) EndTour(); else NextTourStep(1.5);
     }
 
     /// <summary>Kleiner Hüpfer, den jemand anders auslöst (Zwicken, High-Five, Kitzeln). Ruhig: nur die Blase, kein Hüpfer.</summary>
