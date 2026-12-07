@@ -13,6 +13,8 @@ namespace ClaudePet;
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
+    // WinForms zählt in Bildschirm-Pixeln, WPF in DIP: ohne den Faktor wären Titel und Häkchen bei 150 % kleiner als im Rechtsklick-Menü.
+    private static double Dpi => SystemInformation.SmallIconSize.Width / 16.0;
     private static float TextPt => 10.5f * (float)PixelType.Factor;
     private readonly NotifyIcon _icon;
 
@@ -91,7 +93,7 @@ public sealed class TrayIcon : IDisposable
     private static Bitmap PixelHeading(string text)
     {
         var src = PixelFont.Render(text, ClaudePet.Windows.Palette.Hint);
-        int w = src.PixelWidth, h = src.PixelHeight, u = PixelType.Unit(2);
+        int w = src.PixelWidth, h = src.PixelHeight, u = (int)Math.Round(PixelType.Unit(2) * Dpi, MidpointRounding.AwayFromZero);
         var px = new byte[w * h * 4];
         new System.Windows.Media.Imaging.FormatConvertedBitmap(src, System.Windows.Media.PixelFormats.Bgra32, null, 0).CopyPixels(px, w * 4, 0);
         var bmp = new Bitmap(w * u, h * u, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -117,7 +119,9 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Aus 16, 20, 24 px (100, 125, 150 %) und größer das Bild in der Größe des Infobereichs: jede ist ein scharfes Pixelbild.</summary>
     private static Icon BuildIcon()
     {
-        using var ms = new MemoryStream(CrabIcon.Ico());
+        // shortcut: nur beim Start gelesen; wer das Windows-Design umstellt, sieht die neue Kontur nach dem nächsten Start
+        bool dark = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 1) is 0;
+        using var ms = new MemoryStream(CrabIcon.Ico(dark));
         return new Icon(ms, SystemInformation.SmallIconSize); // ohne Größe nähme Windows die große und staucht sie
     }
 
@@ -206,15 +210,17 @@ public sealed class TrayIcon : IDisposable
             var r = e.ImageRectangle;
             using var b = new SolidBrush(e.Item.Selected && e.Item.Enabled ? OnMark : Ink);
             if (e.Item.Tag is "radio")
-            {
-                int d = (int)Math.Max(1, Math.Round(PixelType.Factor));
-                int dx = r.X + (r.Width - 8 * d) / 2, dy = r.Y + (r.Height - 8 * d) / 2;
-                foreach (var (cx, cy, cw, ch) in Dot) e.Graphics.FillRectangle(b, dx + cx * d, dy + cy * d, cw * d, ch * d);
-                return;
-            }
-            int u = PixelType.Unit(2);
-            int x = r.X + (r.Width - 7 * u) / 2, y = r.Y + (r.Height - 5 * u) / 2;
-            foreach (var (cx, cy, cw) in Tick) e.Graphics.FillRectangle(b, x + cx * u, y + cy * u, cw * u, u);
+                Cells(e.Graphics, b, r, 8, 8, Math.Max(1, Math.Round(PixelType.Factor)) * Dpi, Dot);
+            else
+                Cells(e.Graphics, b, r, 7, 5, PixelType.Unit(2) * Dpi, Tick.Select(t => (t.X, t.Y, t.W, 1)).ToArray());
+        }
+
+        // Rasterbild mittig in r; Kanten auf ganze Pixel gerundet, so bleibt es auch bei 1,5 Pixeln je Zelle scharf und lückenlos.
+        private static void Cells(Graphics g, Brush b, Rectangle r, int cols, int rows, double cell, (int X, int Y, int W, int H)[] cells)
+        {
+            int At(int n) => (int)Math.Round(n * cell, MidpointRounding.AwayFromZero);
+            int x = r.X + (r.Width - At(cols)) / 2, y = r.Y + (r.Height - At(rows)) / 2;
+            foreach (var (cx, cy, cw, ch) in cells) g.FillRectangle(b, x + At(cx), y + At(cy), At(cx + cw) - At(cx), At(cy + ch) - At(cy));
         }
     }
 }

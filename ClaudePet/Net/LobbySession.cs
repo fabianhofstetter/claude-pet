@@ -195,15 +195,15 @@ public sealed class LobbySession
         if (!_remotes.TryGetValue(id, out var w)) return list; // schon gegangen: kein Menü statt Fehler
         if (!_muted.Contains(id))
         {
-            list.Add(MenuEntry.Item("Streicheln", () => w.Do("pet")));
-            list.Add(MenuEntry.Item("Zwicken", () => w.Do("poke")));
-            list.Add(MenuEntry.Item("High-Five", () => w.Do("highfive")));
-            list.Add(MenuEntry.Item("Umarmen", () => w.Do("hug")));
-            list.Add(MenuEntry.Item("Kitzeln", () => w.Do("tickle")));
+            list.Add(MenuEntry.Item("_Streicheln", () => w.Do("pet")));
+            list.Add(MenuEntry.Item("_Zwicken", () => w.Do("poke")));
+            list.Add(MenuEntry.Item("_High-Five", () => w.Do("highfive")));
+            list.Add(MenuEntry.Item("_Umarmen", () => w.Do("hug")));
+            list.Add(MenuEntry.Item("_Kitzeln", () => w.Do("tickle")));
             list.Add(MenuEntry.Separator());
         }
         bool muted = _muted.Contains(id);
-        list.Add(MenuEntry.Item(muted ? "Wieder einblenden" : "Für mich ausblenden", () =>
+        list.Add(MenuEntry.Item(muted ? "_Wieder einblenden" : "Für mich _ausblenden", () =>
         {
             if (muted) { _muted.Remove(id); if (!_hidden) w.Show(); }
             else { _muted.Add(id); w.Hide(); }

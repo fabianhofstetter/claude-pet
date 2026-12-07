@@ -54,16 +54,16 @@ public static class CrabIcon
         (16, Grid16, 1), (20, Grid16, 1), (24, Grid12, 2), (32, Grid16, 2), (48, Grid16, 3), (256, Grid16, 16),
     };
 
-    private static Color Of(char c) => c switch
+    private static Color Of(char c, bool dark) => c switch
     {
-        'K' => PetColors.Hex("#2B1F1A"),
+        'K' => PetColors.Hex(dark ? "#A9553A" : "#2B1F1A"), // dunkle Taskleiste: hellere Kontur (3:1), sonst verschwindet sie
         'O' => PetColors.Hex("#D97757"),
         'S' => PetColors.Hex("#B4583B"),
         'D' => PetColors.Hex("#1F1A17"),
         _ => Colors.Transparent,
     };
 
-    private static byte[] Png(int size, string[] grid, int scale)
+    private static byte[] Png(int size, string[] grid, int scale, bool dark)
     {
         int n = grid.Length * scale;
         int pad = (size - n) / 2;
@@ -71,7 +71,7 @@ public static class CrabIcon
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {
-                var c = Of(grid[y / scale][x / scale]);
+                var c = Of(grid[y / scale][x / scale], dark);
                 if (c.A == 0) continue;
                 int i = ((y + pad) * size + x + pad) * 4;
                 px[i] = c.B; px[i + 1] = c.G; px[i + 2] = c.R; px[i + 3] = 255;
@@ -85,9 +85,9 @@ public static class CrabIcon
     }
 
     /// <summary>Eine .ico-Datei im Speicher (PNG-Einträge), für Tray-Symbol, Fenster und die .exe.</summary>
-    public static byte[] Ico()
+    public static byte[] Ico(bool dark = false)
     {
-        var images = Sizes.Select(s => Png(s.Size, s.Grid, s.Scale)).ToArray();
+        var images = Sizes.Select(s => Png(s.Size, s.Grid, s.Scale, dark)).ToArray();
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
         w.Write((short)0); w.Write((short)1); w.Write((short)images.Length);

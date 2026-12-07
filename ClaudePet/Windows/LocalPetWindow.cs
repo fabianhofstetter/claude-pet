@@ -793,7 +793,7 @@ public sealed class LocalPetWindow : PetWindow
         items.Add(MenuEntry.Separator());
 
         // Alles zum Tippen an einer Stelle. Ohne Hook gibt es weder Zähler noch etwas zu zeigen: dann steht nur der Hauptschalter da, keine grauen Einträge.
-        var typing = new List<MenuEntry> { MenuEntry.Toggle("Auf Tippen _reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu) };
+        var typing = new List<MenuEntry> { MenuEntry.Toggle("Auf Tippen _reagieren (ohne mitzulesen)", _settings.ShowTyping, AnswerTypingFromMenu) };
         if (_settings.ShowTyping)
             typing.AddRange(new[]
             {
