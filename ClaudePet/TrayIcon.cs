@@ -114,11 +114,11 @@ public sealed class TrayIcon : IDisposable
         _icon.Dispose();
     }
 
-    /// <summary>Symbol in 16, 24, 32 und 48 px: Windows nimmt je nach Skalierung die passende, jede ist ein scharfes Pixelbild.</summary>
+    /// <summary>Aus 16, 20, 24 px (100, 125, 150 %) und größer das Bild in der Größe des Infobereichs: jede ist ein scharfes Pixelbild.</summary>
     private static Icon BuildIcon()
     {
         using var ms = new MemoryStream(CrabIcon.Ico());
-        return new Icon(ms);
+        return new Icon(ms, SystemInformation.SmallIconSize); // ohne Größe nähme Windows die große und staucht sie
     }
 
     /// <summary>Tooltip des Symbols; null = nur der Name. Versteckt sagt er, bis wann und wie sie wiederkommt.</summary>

@@ -8,7 +8,7 @@ namespace ClaudePet.Sprites;
 /// <summary>
 /// App- und Tray-Symbol: von Hand gezeichnete Pixel-Krabben in ganzzahligen Größen statt eines auf 32 px
 /// hochgerechneten Sprites (das gab ungleich breite Pixel und auf 16 px einen weichen Fleck).
-/// Es gibt ein 16x16- und ein 12x12-Raster; 16 px, 32 px, 48 px und 256 px kommen aus dem ersten, 24 px (150 % Skalierung) aus dem zweiten.
+/// Es gibt ein 16x16- und ein 12x12-Raster; 16 px, 20 px (125 % Skalierung, mit 2 px Rand), 32 px, 48 px und 256 px kommen aus dem ersten, 24 px (150 %) aus dem zweiten.
 /// </summary>
 public static class CrabIcon
 {
@@ -51,7 +51,7 @@ public static class CrabIcon
 
     private static readonly (int Size, string[] Grid, int Scale)[] Sizes =
     {
-        (16, Grid16, 1), (24, Grid12, 2), (32, Grid16, 2), (48, Grid16, 3), (256, Grid16, 16),
+        (16, Grid16, 1), (20, Grid16, 1), (24, Grid12, 2), (32, Grid16, 2), (48, Grid16, 3), (256, Grid16, 16),
     };
 
     private static Color Of(char c) => c switch
