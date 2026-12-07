@@ -104,7 +104,7 @@ public sealed class LobbyWindow : Window
 
         // Name, Farbe und Zubehör lassen sich auch in der Lobby ändern: die anderen sehen es gleich.
         root.Children.Add(_identityPanel);
-        _identityIntro = PixelType.Hint("In einer Lobby treffen sich Freunde: Mit einer Einladung laufen eure Krabben gegenseitig über eure Bildschirme.");
+        _identityIntro = PixelType.Hint("In einer Lobby laufe ich auch über die Bildschirme deiner Freunde, und ihre Krabben über deinen.");
         _identityPanel.Children.Add(_identityIntro);
         // Name und Farbe sind schon gewählt (die Vorschau oben zeigt die Farbe): als eine Zeile "Du bist …" mit Ändern,
         // Feld und Farbfelder erst auf Wunsch. So steht beim Öffnen die Entscheidung im Vordergrund, nicht ein Formular.
@@ -435,9 +435,9 @@ public sealed class LobbyWindow : Window
             hint.Margin = on ? new Thickness(32, 2, 0, 0) : new Thickness(0, 16, 0, 0);
             hint.Text = on
                 ? (_settings.ShareTyping
-                    ? "An: Freunde sehen, wann du tippst. Welche Taste, sehen sie nie."
-                    : "Aus: Freunde sehen nicht, wann du tippst.")
-                : "Freunde sehen dein Tippen nicht: Die Krabbe reagiert gerade nicht darauf. Einschalten geht im Menü der Krabbe unter „Tippen“.";
+                    ? "Ich zeige deinen Freunden, wann du tippst. Welche Taste, verrate ich nie."
+                    : "Ich verrate niemandem, wann du tippst.")
+                : "Ich reagiere gerade nicht aufs Tippen, also sieht auch niemand etwas davon. Einschalten: mein Menü, „Tippen“.";
         }
     }
 
@@ -703,7 +703,7 @@ public sealed class LobbyWindow : Window
         bool inLobby = _session.InLobby;
         _outPanel.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
         _inPanel.Visibility = inLobby ? Visibility.Visible : Visibility.Collapsed;
-        _identityIntro.Visibility = inLobby ? Visibility.Collapsed : Visibility.Visible;
+        _identityIntro.Visibility = inLobby || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
         _joinBtn.IsEnabled = !_session.Busy;
         _createBtn.IsEnabled = !_session.Busy && ServerKnown;
 
@@ -717,8 +717,7 @@ public sealed class LobbyWindow : Window
             // Code und Server stehen getrennt: Der Code ist das, was man sagt, der Server das, was man nur bei eigenem Server prüft.
             _inviteHint.Text = localOnly
                 ? "Achtung: Die Server-Adresse zeigt auf diesen Rechner (localhost). Freunde kommen damit nicht in die Lobby."
-                : "Schick Freunden die Einladung: Sie enthält Code und Server und sagt, wo man Claude Pet lädt. "
-                  + "Wer schon einmal mit dir gespielt hat, braucht nur noch den Code.";
+                : "Schick die Einladung deinen Freunden. Darin steht alles, auch wo es mich gibt.";
             // Mit Freunden in der Lobby ist die Erklärung erledigt; nur die Warnung bleibt.
             _inviteHint.Visibility = localOnly || _session.Players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Mark(_inviteHint, localOnly);
@@ -806,7 +805,7 @@ public sealed class LobbyWindow : Window
         if (noServer) return;
         if (_session.ListFailed) { _lobbyRows.Children.Add(PixelType.Hint("Der Lobby-Server ist gerade nicht erreichbar.")); return; }
         if (list == null) { _lobbyRows.Children.Add(PixelType.Hint("Lade …")); return; }
-        if (list.Count == 0) { _lobbyRows.Children.Add(PixelType.Hint("Gerade ist keine offen. Erstelle eine, dann sehen andere sie hier.")); return; }
+        if (list.Count == 0) { _lobbyRows.Children.Add(PixelType.Hint("Gerade ist keine offen.")); return; }
         foreach (var l in list)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
