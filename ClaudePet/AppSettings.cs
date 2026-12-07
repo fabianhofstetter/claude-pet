@@ -43,6 +43,9 @@ public sealed class AppSettings
     /// <summary>true, sobald die Person das Menü oder "So geht's" einmal geöffnet hat: bis dahin trägt die Krabbe ein "?" als Wegweiser.</summary>
     public bool HelpSeen { get; set; }
 
+    /// <summary>true, sobald die Krabbe beim ersten Freund in der Lobby einmal erklärt hat, was man mit fremden Krabben machen kann.</summary>
+    public bool GesturesShown { get; set; }
+
     /// <summary>Monitor (Gerätename), auf dem die Krabbe wohnt, und wie weit rechts sie dort steht (0 bis 1). Fehlt der Monitor, gilt der Hauptmonitor.</summary>
     public string Monitor { get; set; } = "";
     public double MonitorX { get; set; } = 0.75;

@@ -632,6 +632,14 @@ public sealed class LocalPetWindow : PetWindow
             ShowBubble("Verbindung zur Lobby verloren, ich versuche es weiter …", 5, BubbleLevel.Important);
         }
         else if (!_session.Reconnecting) _reconnectShown = false;
+
+        // Beim ersten Freund einmal zeigen, was mit fremden Krabben geht; ein Rundgang oder eine Frage hat Vorrang, dann beim nächsten Mal.
+        if (!_settings.GesturesShown && _session.Players.Count > 0 && IsVisible && !BubbleHoldsPet)
+        {
+            _settings.GesturesShown = true;
+            _settings.Save();
+            ShowBubble($"Da ist {_session.Players[^1].Name}! Doppelklick auf die Krabbe zwickt sie. Rechtsklick zeigt, was du sonst noch mit ihr machen kannst.", 10, BubbleLevel.Important);
+        }
     }
 
     // ---------- Maus ----------

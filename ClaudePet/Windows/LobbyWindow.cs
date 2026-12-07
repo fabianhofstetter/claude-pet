@@ -334,7 +334,6 @@ public sealed class LobbyWindow : Window
         withOthers.Children.Add(dance);
         _talkBlock.Children.Add(emoteRow);
         _talkBlock.Children.Add(withOthers);
-        _talkBlock.Children.Add(PixelType.Hint("Rechtsklick auf eine fremde Krabbe zeigt, was du mit ihr machen kannst. Doppelklick zwickt sie.", new Thickness(0, 2, 0, 0)));
 
         _shareBlock = ShareBlock();
 
