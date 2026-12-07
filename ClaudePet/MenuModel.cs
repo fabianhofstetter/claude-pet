@@ -6,6 +6,7 @@ namespace ClaudePet;
 /// </summary>
 public sealed record MenuEntry
 {
+    /// <summary>"_" vor einem Buchstaben macht ihn zur Zugriffstaste (WPF-Schreibweise, das Tray-Menü setzt sie um). Je Menüebene nur einmal vergeben.</summary>
     public string Header { get; init; } = "";
     public bool IsSeparator { get; init; }
 

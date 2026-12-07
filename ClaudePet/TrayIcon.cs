@@ -70,7 +70,7 @@ public sealed class TrayIcon : IDisposable
                 continue;
             }
 
-            var item = new ToolStripMenuItem(e.Header) { Enabled = e.Enabled, Padding = new Padding(2, 7, 2, 7) };
+            var item = new ToolStripMenuItem(e.Header.Replace('_', '&')) { Enabled = e.Enabled, Padding = new Padding(2, 7, 2, 7) };
             if (e.Children != null) Fill(item.DropDownItems, e.Children);
             else if (e.Checked is bool on)
             {

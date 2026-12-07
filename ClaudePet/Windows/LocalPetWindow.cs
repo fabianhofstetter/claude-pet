@@ -777,47 +777,47 @@ public sealed class LocalPetWindow : PetWindow
     {
         var items = new List<MenuEntry>
         {
-            MenuEntry.Item(IsVisible ? "Verstecken (30 Min.)" : "Krabbe wieder zeigen", ToggleHidden),
-            _session.InLobby ? LobbyMenu() : MenuEntry.Item("Lobby …", OpenLobbyWindow),
+            MenuEntry.Item(IsVisible ? "_Verstecken (30 Min.)" : "Krabbe wieder _zeigen", ToggleHidden),
+            _session.InLobby ? LobbyMenu() : MenuEntry.Item("_Lobby …", OpenLobbyWindow),
         };
 
         // Ein Weg zum anderen Bildschirm ohne Maus (und wenn die Krabbe hinter einem Vollbildfenster steckt).
         if (Native.Monitors().Count > 1)
-            items.Insert(1, MenuEntry.Item("Auf den anderen Bildschirm", MoveToNextMonitor));
+            items.Insert(1, MenuEntry.Item("Auf den _anderen Bildschirm", MoveToNextMonitor));
 
-        items.Add(MenuEntry.Item("So geht's", OpenHelp));
+        items.Add(MenuEntry.Item("_So geht's", OpenHelp));
 
         if (LastBubble != null)
-            items.Add(MenuEntry.Item("Letzte Sprechblase nochmal", () => ShowBubble(LastBubble, 6, BubbleLevel.Important)));
+            items.Add(MenuEntry.Item("Letzte Sprechblase _nochmal", () => ShowBubble(LastBubble, 6, BubbleLevel.Important)));
 
         items.Add(MenuEntry.Separator());
 
         // Alles zum Tippen an einer Stelle. Ohne Hook gibt es weder Zähler noch etwas zu zeigen: dann steht nur der Hauptschalter da, keine grauen Einträge.
-        var typing = new List<MenuEntry> { MenuEntry.Toggle("Auf Tippen reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu) };
+        var typing = new List<MenuEntry> { MenuEntry.Toggle("Auf Tippen _reagieren (Scheren)", _settings.ShowTyping, AnswerTypingFromMenu) };
         if (_settings.ShowTyping)
             typing.AddRange(new[]
             {
-                MenuEntry.Toggle("Zähler anzeigen", _settings.ShowCounter, on => { _settings.ShowCounter = on; _settings.Save(); if (!on) HideAmbientBubble(); }),
-                MenuEntry.Toggle("Meine Scheren für Lobby-Freunde zeigen", _settings.ShareTyping, on => { _settings.ShareTyping = on; _settings.Save(); }),
-                MenuEntry.Item("Zähler zurücksetzen", () => { _keyCount = 0; _countShown = 0; ShowBubble("Ich zähle wieder bei 0", 2); }),
+                MenuEntry.Toggle("Zähler _anzeigen", _settings.ShowCounter, on => { _settings.ShowCounter = on; _settings.Save(); if (!on) HideAmbientBubble(); }),
+                MenuEntry.Toggle("_Meine Scheren für Lobby-Freunde zeigen", _settings.ShareTyping, on => { _settings.ShareTyping = on; _settings.Save(); }),
+                MenuEntry.Item("Zähler zurück_setzen", () => { _keyCount = 0; _countShown = 0; ShowBubble("Ich zähle wieder bei 0", 2); }),
             });
-        items.Add(MenuEntry.Group("Tippen", typing.ToArray()));
+        items.Add(MenuEntry.Group("_Tippen", typing.ToArray()));
 
         // Größe steht als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
-        items.Add(MenuEntry.Group("Größe und Bewegung",
+        items.Add(MenuEntry.Group("_Größe und Bewegung",
             // Ruhig schließt Herumlaufen ein: solange es gilt, ist der Schalter grau, statt etwas anzuzeigen, das nichts bewirkt.
             MenuEntry.Heading("Bewegung"),
-            MenuEntry.Toggle(Calm ? "Herumlaufen (aus, solange ruhig)" : "Herumlaufen", _settings.Walking && !Calm, on => { _settings.Walking = on; _settings.Save(); }, enabled: !Calm),
-            MenuEntry.Toggle(SystemParameters.ClientAreaAnimation ? "Ruhig (kein Laufen, kein Wippen)" : "Ruhig (Windows-Animationen sind aus)", Calm, on => { _settings.Calm = on; _settings.Save(); },
+            MenuEntry.Toggle(Calm ? "_Herumlaufen (aus, solange ruhig)" : "_Herumlaufen", _settings.Walking && !Calm, on => { _settings.Walking = on; _settings.Save(); }, enabled: !Calm),
+            MenuEntry.Toggle(SystemParameters.ClientAreaAnimation ? "_Ruhig (kein Laufen, kein Wippen)" : "_Ruhig (Windows-Animationen sind aus)", Calm, on => { _settings.Calm = on; _settings.Save(); },
                 enabled: SystemParameters.ClientAreaAnimation),
             MenuEntry.Separator(),
             MenuEntry.Heading("Größe"),
-            MenuEntry.Radio("Klein", _settings.Scale == 3, _ => SetScale(3)),
-            MenuEntry.Radio("Mittel", _settings.Scale == 5, _ => SetScale(5)),
-            MenuEntry.Radio("Groß", _settings.Scale == 7, _ => SetScale(7))));
+            MenuEntry.Radio("_Klein", _settings.Scale == 3, _ => SetScale(3)),
+            MenuEntry.Radio("_Mittel", _settings.Scale == 5, _ => SetScale(5)),
+            MenuEntry.Radio("_Groß", _settings.Scale == 7, _ => SetScale(7))));
 
         items.Add(MenuEntry.Separator());
-        items.Add(MenuEntry.Item("Beenden", () => _ = QuitAsync()));
+        items.Add(MenuEntry.Item("_Beenden", () => _ = QuitAsync()));
         return items;
     }
 
@@ -829,16 +829,16 @@ public sealed class LocalPetWindow : PetWindow
     {
         var entries = new List<MenuEntry>
         {
-            MenuEntry.Item("Lobby-Fenster …", OpenLobbyWindow),
-            MenuEntry.Item("Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }),
-            MenuEntry.Item("Einladung kopieren", CopyInvite),
+            MenuEntry.Item("Lobby-_Fenster …", OpenLobbyWindow),
+            MenuEntry.Item("_Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }),
+            MenuEntry.Item("Einladung _kopieren", CopyInvite),
             MenuEntry.Separator(),
             MenuEntry.Heading("Emote"),
         };
-        entries.AddRange(EmoteLabels.Select(e => MenuEntry.Item(e.Label, () => _session.SendEmote(e.Key))));
-        entries.Add(MenuEntry.Item("Alle tanzen", () => _session.SendDance()));
-        entries.Add(MenuEntry.Item(_session.LastHeard != null ? "Letzten Satz nachäffen" : "Letzten Satz nachäffen (noch keiner da)", () => _session.SendMock(), enabled: _session.LastHeard != null));
-        return MenuEntry.Group($"Lobby ({_session.Code})", entries.ToArray());
+        entries.AddRange(EmoteLabels.Select(e => MenuEntry.Item(e.Key == "winken" ? "Wi_nken" : "_" + e.Label, () => _session.SendEmote(e.Key))));
+        entries.Add(MenuEntry.Item("Alle _tanzen", () => _session.SendDance()));
+        entries.Add(MenuEntry.Item(_session.LastHeard != null ? "Letzten _Satz nachäffen" : "Letzten _Satz nachäffen (noch keiner da)", () => _session.SendMock(), enabled: _session.LastHeard != null));
+        return MenuEntry.Group($"_Lobby ({_session.Code})", entries.ToArray());
     }
 
     private void CopyInvite()
