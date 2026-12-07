@@ -54,7 +54,7 @@ public sealed class LobbyWindow : Window
     private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly StackPanel _createBlock = new(), _joinBlock = new(), _listBlock = new(), _lobbyRows = new();
     private readonly CheckBox _public;
-    private readonly TextBlock _joinNote, _serverNote, _inviteHint, _joinLabel, _createNoServer;
+    private readonly TextBlock _joinNote, _serverNote, _inviteHint, _joinLabel, _noInvite;
     private readonly TextBlock _publicHint;
     private readonly DockPanel _codeLine = new();
     private string? _prefilled; // was zuletzt aus der Zwischenablage ins Feld kam: nur das darf überschrieben werden, nie Eigenes
@@ -155,7 +155,7 @@ public sealed class LobbyWindow : Window
 
         // Es gibt keinen voreingestellten Server: die Adresse kommt mit der ersten Einladung. Eintippen muss sie nur, wer einen eigenen betreibt.
         // Darum zugeklappt unter den Aktionen (siehe ArrangeOut); es klappt nur auf, wenn eine eigene Adresse nicht stimmt (siehe Refresh).
-        _serverExpander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = "Erweitert" };
+        _serverExpander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = "Eigener Server" };
         _server = new TextBox { Text = settings.ServerUrl, Margin = new Thickness(0, 4, 0, 0) };
         AutomationProperties.SetName(_server, "Server-Adresse");
         var serverBox = new StackPanel();
@@ -168,16 +168,14 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetLiveSetting(_serverNote, AutomationLiveSetting.Polite);
         serverBox.Children.Add(_serverNote);
         // Das Feld zeigt die Adresse, die gerade gilt; der Satz sagt, wann man sie anfasst (nie, außer mit eigenem Server) und wie man zurückkommt.
-        serverBox.Children.Add(PixelType.Hint("Die Adresse kommt mit der ersten Einladung von selbst. Eintragen musst du sie nur für einen eigenen Server.", new Thickness(0, 4, 0, 0)));
+        serverBox.Children.Add(PixelType.Hint("Nur für einen Server, den du selbst betreibst. Sonst bringt die erste Einladung die Adresse mit.", new Thickness(0, 4, 0, 0)));
         _serverExpander.Content = serverBox;
 
         // --- nicht in Lobby: genau eine Hauptaktion. Beitreten, wenn eine Einladung bereitliegt oder noch kein Server bekannt ist, sonst Erstellen. ---
         _createBtn = new Button { Content = "Neue Lobby erstellen" };
         _createBtn.Click += async (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = true; await _session.CreateAsync(_settings.PublicLobby); };
         _createBlock.Children.Add(_createBtn);
-        // Ohne Server kann Erstellen nur scheitern: der Knopf ist gesperrt, und der Satz darunter sagt, warum und was hilft.
-        _createNoServer = PixelType.Hint("Erstellen geht, sobald die App einen Lobby-Server kennt. Den bringt die erste Einladung eines Freundes mit; einen eigenen trägst du unter „Erweitert“ ein.", new Thickness(0, 6, 0, 0));
-        _createBlock.Children.Add(_createNoServer);
+        // Ohne Server kann Erstellen nur scheitern: dann fehlt der Block ganz (statt gesperrt mit Begründung), siehe SyncCreate.
         _public = new CheckBox
         {
             Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen", TextWrapping = TextWrapping.Wrap },
@@ -220,6 +218,9 @@ public sealed class LobbyWindow : Window
         _joinNote.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_joinNote, AutomationLiveSetting.Polite);
         _joinBlock.Children.Add(_joinNote);
+        // Ohne Server: ein Satz der Krabbe für alle ohne Einladung, statt eines gesperrten Erstellen-Knopfs mit Server-Erklärung.
+        _noInvite = PixelType.Hint("Noch keine Einladung? Frag einen Freund danach. Erst damit finde ich eine Lobby.", new Thickness(0, 6, 0, 0));
+        _joinBlock.Children.Add(_noInvite);
         // Offene Lobbys: ein Klick statt Code abtippen. Geladen beim Öffnen und auf Knopfdruck.
         var listHead = new DockPanel();
         var refresh = new Button { Content = "Neu laden", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Bottom };
@@ -235,9 +236,11 @@ public sealed class LobbyWindow : Window
         _server.TextChanged += (_, _) =>
         {
             HideServerError(); // wer die Adresse ändert, hat den Fehler gesehen
-            _createBtn.IsEnabled = !_session.Busy && ServerKnown; // der Hinweis darunter bleibt bis zum nächsten Öffnen: kein Springen beim Tippen
+            _createBtn.IsEnabled = !_session.Busy && ServerKnown;
+            // Ohne gespeicherten Server steht Erstellen unter diesem Feld: es erscheint, sobald eine Adresse dasteht, ohne dass etwas über dem Cursor springt.
+            if (_arrangedKnown == false) SyncCreate(ServerKnown);
         };
-        ArrangeOut(inviteFirst: false);
+        ArrangeOut(inviteFirst: false, known: true);
         PrefillFromClipboard(focus: true);
         // Ohne Server ist Einfügen das Einzige, was weiterführt: der Cursor steht schon im Feld.
         if (!ServerKnown && _prefilled == null) Loaded += (_, _) => _codeInput.Focus();
@@ -356,6 +359,7 @@ public sealed class LobbyWindow : Window
         _codeInput.TextChanged += (_, _) =>
         {
             if (_codeInput.Text != _prefilled) HideJoinNote(); // eigene Eingabe: Hinweis und Fehler stimmen nicht mehr
+            SyncJoinEmphasis();
         };
         _session.Changed += Refresh;
         Closed += (_, _) => { _cheer.Stop(); _statusClear.Stop(); _copyReset.Stop(); _session.Changed -= Refresh; SaveInputs(); };
@@ -372,7 +376,7 @@ public sealed class LobbyWindow : Window
 
     private const string EditLabel = "Ändern", DoneLabel = "Fertig";
 
-    /// <summary>Kennt die App einen Lobby-Server (gespeichert oder gerade unter „Erweitert“ eingetragen)? Ohne geht nur Beitreten mit ganzer Einladung.</summary>
+    /// <summary>Kennt die App einen Lobby-Server (gespeichert oder gerade unter „Eigener Server“ eingetragen)? Ohne geht nur Beitreten mit ganzer Einladung.</summary>
     private bool ServerKnown => !string.IsNullOrWhiteSpace(_server.Text);
 
     /// <summary>Name und Farbe auf- oder zuklappen; der Fokus folgt, damit er nicht ins Leere fällt.</summary>
@@ -461,28 +465,37 @@ public sealed class LobbyWindow : Window
         _inPanel.Children.Add(_leaveRow);
     }
 
-    private bool? _inviteFirst;
+    private bool? _inviteFirst, _arrangedKnown;
     private bool _wasInLobby;
 
     /// <summary>
     /// Mit Einladung im Feld ist Beitreten die Hauptaktion und steht oben; sonst Erstellen.
+    /// Ohne Server gibt es nichts zu erstellen: Erstellen steht dann unter „Eigener Server“ und erscheint erst mit einer Adresse.
     /// Nur beim Öffnen und Zurückkehren umgestellt, nie während jemand tippt: sonst springt das Layout unter dem Cursor.
     /// </summary>
-    private void ArrangeOut(bool inviteFirst)
+    private void ArrangeOut(bool inviteFirst, bool known)
     {
-        if (_inviteFirst == inviteFirst) return;
+        if (_inviteFirst == inviteFirst && _arrangedKnown == known) return;
         _inviteFirst = inviteFirst;
-        var primary = (Style)FindResource("PrimaryButton");
-        var plain = (Style)FindResource(typeof(Button));
-        _joinBtn.Style = inviteFirst ? primary : plain;
-        _createBtn.Style = inviteFirst ? plain : primary;
+        _arrangedKnown = known;
+        _createBtn.Style = (Style)FindResource(inviteFirst ? (object)typeof(Button) : "PrimaryButton");
+        SyncJoinEmphasis();
         _createBlock.Margin = new Thickness(0, inviteFirst ? 14 : 18, 0, 0);
+        SyncCreate(known);
         _outPanel.Children.Clear();
-        if (inviteFirst) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_createBlock); }
+        if (!known) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_serverExpander); _outPanel.Children.Add(_createBlock); }
+        else if (inviteFirst) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_createBlock); }
         else { _outPanel.Children.Add(_createBlock); _outPanel.Children.Add(_joinBlock); }
-        _outPanel.Children.Add(_listBlock);
-        _outPanel.Children.Add(_serverExpander);
+        if (known) { _outPanel.Children.Add(_listBlock); _outPanel.Children.Add(_serverExpander); }
     }
+
+    /// <summary>Erstellen samt „Offene Lobbys“-Haken gibt es nur mit Server: ohne wäre es ein gesperrter Knopf, der nur „geht nicht“ sagt.</summary>
+    private void SyncCreate(bool known) =>
+        _createBlock.Visibility = _public.Visibility = _publicHint.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Steht Beitreten oben, ist es erst die Hauptaktion, wenn etwas im Feld steht: ein leeres Feld lädt sonst zu einem Klick ein, der nur einen Fehler bringt.</summary>
+    private void SyncJoinEmphasis() =>
+        _joinBtn.Style = (Style)FindResource(_inviteFirst == true && _codeInput.Text.Trim().Length > 0 ? "PrimaryButton" : (object)typeof(Button));
 
     /// <summary>
     /// Liegt eine Einladung in der Zwischenablage, steht sie im Feld. Gelesen wird nur, um das Muster zu prüfen;
@@ -510,9 +523,8 @@ public sealed class LobbyWindow : Window
         bool inviteInField = _prefilled != null && _codeInput.Text == _prefilled;
         bool known = ServerKnown;
         _joinLabel.Text = known ? "Code oder Einladung" : "Einladung eines Freundes";
-        _createNoServer.Visibility = known ? Visibility.Collapsed : Visibility.Visible;
-        _public.Visibility = _publicHint.Visibility = known ? Visibility.Visible : Visibility.Collapsed; // ohne Server gibt es keine Liste, in der die Lobby stünde
-        ArrangeOut(inviteFirst: inviteInField || !known);
+        _noInvite.Visibility = known || inviteInField ? Visibility.Collapsed : Visibility.Visible; // liegt schon eine im Feld, ist die Frage beantwortet
+        ArrangeOut(inviteFirst: inviteInField || !known, known);
         if (fresh && focus) _joinBtn.Focus();
     }
 

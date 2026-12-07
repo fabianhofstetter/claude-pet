@@ -275,7 +275,7 @@ public sealed class LobbySession
         var url = (server ?? _settings.ServerUrl ?? "").Trim();
         if (url.Length == 0)
         {
-            if (reportErrors) ReportError("Beim ersten Mal reicht der Code allein nicht: Füg die ganze Einladung ein, darin steht der Server. Mit eigenem Server: Adresse unter „Erweitert“.");
+            if (reportErrors) ReportError("Beim ersten Mal reicht der Code allein nicht: Füg die ganze Einladung ein, darin steht der Server. Wer selbst einen betreibt, trägt ihn unter „Eigener Server“ ein.");
             return false;
         }
         // Eine offene Verbindung zu einem anderen Server als dem gewollten taugt nicht: sonst landet eine neue Lobby dort,
@@ -286,7 +286,7 @@ public sealed class LobbySession
         // Adresse prüfen, bevor überhaupt verbunden wird: ein falsches Schema ist ein Eingabefehler.
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss"))
         {
-            if (reportErrors) ReportError("Die Server-Adresse unter „Erweitert“ muss mit ws:// oder wss:// beginnen.", serverProblem: true);
+            if (reportErrors) ReportError("Die Adresse unter „Eigener Server“ muss mit ws:// oder wss:// beginnen.", serverProblem: true);
             return false;
         }
 
@@ -305,7 +305,7 @@ public sealed class LobbySession
                 if (server != null)
                     ReportError("Der Server aus der Einladung antwortet nicht. Prüfe deine Internetverbindung oder frag, ob der Server beim Gastgeber läuft.");
                 else
-                    ReportError("Der Server antwortet nicht. Prüfe die Adresse unter „Erweitert“ und deine Internetverbindung.", serverProblem: true);
+                    ReportError("Der Server antwortet nicht. Prüfe deine Internetverbindung und die Adresse unter „Eigener Server“.", serverProblem: true);
             }
             return false;
         }

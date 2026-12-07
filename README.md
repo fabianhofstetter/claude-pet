@@ -85,7 +85,7 @@ dotnet run --project ClaudePet.Server
 
 Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Alternativ geht es per `ClaudePet.Server/Dockerfile`, der Build-Kontext ist das Repo-Wurzelverzeichnis.
 
-- Trag die Adresse im Lobby-Fenster unter **Erweitert** ein. Deine Einladungen enthalten sie dann, Freunde müssen nichts eintragen.
+- Trag die Adresse im Lobby-Fenster unter **Eigener Server** ein. Deine Einladungen enthalten sie dann, Freunde müssen nichts eintragen.
 - Wer mit einer Einladung von einem anderen Server beitritt, übernimmt dessen Adresse, sobald der Beitritt klappt.
 - Zeigt die Adresse auf `localhost`, warnt das Lobby-Fenster, denn so kommen Freunde nicht hinein. Zum lokalen Testen: `ws://localhost:5080/ws`.
 
