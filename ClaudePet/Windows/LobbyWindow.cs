@@ -139,7 +139,8 @@ public sealed class LobbyWindow : Window
         };
         who.Inlines.Add(new Run("Du bist "));
         who.Inlines.Add(_nameRun);
-        _editBtn = new Button { Content = EditLabel, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 0, 0) };
+        _editBtn = new Button { Content = EditLabel, Margin = new Thickness(8, 0, 0, 0) };
+        StyleEditButton();
         AutomationProperties.SetName(_editBtn, "Name, Farbe und Zubehör deiner Krabbe ändern");
         DockPanel.SetDock(_editBtn, Dock.Right);
         _editBtn.Click += (_, _) => SetEditing(!_editing);
@@ -243,7 +244,7 @@ public sealed class LobbyWindow : Window
         _joinBlock.Children.Add(_noInvite);
         // Offene Lobbys: ein Klick statt Code abtippen. Geladen beim Öffnen und auf Knopfdruck.
         var listHead = new DockPanel();
-        var refresh = new Button { Content = "Neu laden", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Bottom };
+        var refresh = new Button { Content = "Neu laden", Style = (Style)FindResource("QuietButton"), VerticalAlignment = VerticalAlignment.Bottom };
         refresh.Click += (_, _) => _ = _session.RefreshLobbiesAsync();
         DockPanel.SetDock(refresh, Dock.Right);
         listHead.Children.Add(refresh);
@@ -434,6 +435,7 @@ public sealed class LobbyWindow : Window
         _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) _lookPanel.Visibility = Visibility.Visible; // das erste Öffnen zeigt nur den Namen, "Ändern" danach alles
         _editBtn.Content = on ? DoneLabel : EditLabel;
+        StyleEditButton();
         if (on) { SyncViews(); UpdateLayout(); _name.Focus(); _name.SelectAll(); }
         else
         {
@@ -442,6 +444,13 @@ public sealed class LobbyWindow : Window
             UpdateLayout();
             (_session.InLobby ? _selfEdit : _editBtn)?.Focus();
         }
+    }
+
+    /// <summary>"Ändern" ist leise wie in der Spielerliste; "Fertig" trägt den Rahmen, damit der Ausweg aus dem Bearbeiten sichtbar bleibt.</summary>
+    private void StyleEditButton()
+    {
+        _editBtn.Style = (Style)FindResource(_editing ? (object)typeof(Button) : "QuietButton");
+        _editBtn.Padding = _editing ? new Thickness(10, 3, 10, 3) : new Thickness(6, 4, 6, 4);
     }
 
     /// <summary>
@@ -982,7 +991,8 @@ public sealed class LobbyWindow : Window
         foreach (var l in list)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-            var join = new Button { Content = "Beitreten", Padding = new Thickness(10, 2, 10, 2), IsEnabled = !_session.Busy };
+            // Zeilen sind leise wie in der Spielerliste: den Rahmen trägt nur "Beitreten" am Einladungsfeld.
+            var join = new Button { Content = "Beitreten", Style = (Style)FindResource("QuietButton"), Margin = new Thickness(8, 0, 0, 0), IsEnabled = !_session.Busy };
             AutomationProperties.SetName(join, $"Lobby von {l.Host} beitreten");
             var code = l.Code;
             join.Click += (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = false; _ = _session.JoinAsync(code); };
