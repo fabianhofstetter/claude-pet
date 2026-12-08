@@ -40,7 +40,8 @@ public sealed class LobbyWindow : Window
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
     private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
-    private readonly Button _editBtn;
+    private readonly Button _editBtn, _doneBtn;
+    private readonly UIElement _title, _editTitle; // beim Bearbeiten heißt der Kopf "Deine Krabbe"
     private readonly StackPanel _outPanel = new(), _inPanel = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
     private readonly StackPanel _playerList = new() { Margin = new Thickness(4, 2, 4, 2) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
     private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
@@ -100,7 +101,8 @@ public sealed class LobbyWindow : Window
         Topmost = true;
         PixelTheme.Apply(this);
         Icon = CrabIcon.WindowIcon();
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        // Esc geht eine Stufe zurück: erst aus dem Bearbeiten, dann zu.
+        KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (_editing) SetEditing(false); else Close(); };
         RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
 
         var root = new StackPanel { Margin = new Thickness(20) };
@@ -114,6 +116,14 @@ public sealed class LobbyWindow : Window
         title.Margin = new Thickness(12, 0, 0, 0);
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         _head.Children.Add(title);
+        _title = title;
+        var editTitle = PixelFont.Create("Deine Krabbe", Palette.Ink, PixelType.Unit(3));
+        editTitle.VerticalAlignment = VerticalAlignment.Center;
+        editTitle.Margin = title.Margin;
+        editTitle.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetHeadingLevel(editTitle, AutomationHeadingLevel.Level1);
+        _head.Children.Add(editTitle);
+        _editTitle = editTitle;
         root.Children.Add(_head);
 
         // Name, Farbe und Zubehör lassen sich auch in der Lobby ändern: die anderen sehen es gleich.
@@ -122,7 +132,7 @@ public sealed class LobbyWindow : Window
         _identityPanel.Children.Add(_identityIntro);
         // Name und Farbe sind schon gewählt (die Vorschau oben zeigt die Farbe): als eine Zeile "Du bist …" mit Ändern,
         // Feld und Farbfelder erst auf Wunsch. So steht beim Öffnen die Entscheidung im Vordergrund, nicht ein Formular.
-        // In der Lobby steht "Ändern" an der eigenen Zeile der Spielerliste, die "Du bist …"-Zeile erscheint dort nur beim Bearbeiten.
+        // In der Lobby steht "Ändern" an der eigenen Zeile der Spielerliste. Beim Bearbeiten ersetzt der Kopf "Deine Krabbe" die Zeile, "Fertig" steht unten.
         // Das Tippen für Freunde freizugeben wird erst in der Lobby gefragt, nicht vor dem Beitreten; bis dahin bleibt es aus.
         _name = new TextBox { Text = settings.Name, MaxLength = Protocol.MaxNameLength };
         AutomationProperties.SetName(_name, "Dein Name");
@@ -139,11 +149,10 @@ public sealed class LobbyWindow : Window
         };
         who.Inlines.Add(new Run("Du bist "));
         who.Inlines.Add(_nameRun);
-        _editBtn = new Button { Content = EditLabel, Margin = new Thickness(8, 0, 0, 0) };
-        StyleEditButton();
+        _editBtn = new Button { Content = EditLabel, Style = (Style)FindResource("QuietButton"), Margin = new Thickness(8, 0, 0, 0) };
         AutomationProperties.SetName(_editBtn, "Name, Farbe und Zubehör deiner Krabbe ändern");
         DockPanel.SetDock(_editBtn, Dock.Right);
-        _editBtn.Click += (_, _) => SetEditing(!_editing);
+        _editBtn.Click += (_, _) => SetEditing(true);
         _whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
         _whoRow.Children.Add(_editBtn);
         _whoRow.Children.Add(who);
@@ -158,6 +167,10 @@ public sealed class LobbyWindow : Window
         _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_hats);
         _editPanel.Children.Add(_lookPanel);
+        // Der Ausweg steht am Ende, wo man nach dem Aussuchen ankommt, und ist der einzige Hauptknopf dieser Ansicht.
+        _doneBtn = new Button { Content = DoneLabel, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 16, 0, 0), Visibility = Visibility.Collapsed };
+        _doneBtn.Click += (_, _) => SetEditing(false);
+        _editPanel.Children.Add(_doneBtn);
         _identityPanel.Children.Add(_editPanel);
         BuildSwatches();
         BuildHats();
@@ -443,8 +456,7 @@ public sealed class LobbyWindow : Window
         _editing = on;
         _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) _lookPanel.Visibility = Visibility.Visible; // das erste Öffnen zeigt nur den Namen, "Ändern" danach alles
-        _editBtn.Content = on ? DoneLabel : EditLabel;
-        StyleEditButton();
+        _doneBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) { SyncViews(); UpdateLayout(); _name.Focus(); _name.SelectAll(); }
         else
         {
@@ -453,13 +465,6 @@ public sealed class LobbyWindow : Window
             UpdateLayout();
             (_session.InLobby ? _selfEdit : _editBtn)?.Focus();
         }
-    }
-
-    /// <summary>"Ändern" ist leise wie in der Spielerliste; "Fertig" trägt den Rahmen, damit der Ausweg aus dem Bearbeiten sichtbar bleibt.</summary>
-    private void StyleEditButton()
-    {
-        _editBtn.Style = (Style)FindResource(_editing ? (object)typeof(Button) : "QuietButton");
-        _editBtn.Padding = _editing ? new Thickness(10, 3, 10, 3) : new Thickness(6, 4, 6, 4);
     }
 
     /// <summary>
@@ -474,7 +479,9 @@ public sealed class LobbyWindow : Window
         _outPanel.Visibility = inLobby || _editing ? Visibility.Collapsed : Visibility.Visible;
         _inPanel.Visibility = inLobby && !_editing ? Visibility.Visible : Visibility.Collapsed;
         _inPanel.Margin = new Thickness(0, headless ? -14 : 0, 0, 0); // ohne Kopf braucht die erste Überschrift keinen Abstand nach oben
-        _whoRow.Visibility = _editing || (!inLobby && !_firstVisit) ? Visibility.Visible : Visibility.Collapsed;
+        _whoRow.Visibility = !_editing && !inLobby && !_firstVisit ? Visibility.Visible : Visibility.Collapsed;
+        _title.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
+        _editTitle.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Neuer Name: speichern und, in einer Lobby, den anderen sagen. Farbe und Zubehör gehen sofort, siehe BuildSwatches und BuildHats.</summary>
