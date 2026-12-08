@@ -38,15 +38,15 @@ public sealed class LobbyWindow : Window
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
-    private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(180), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
+    private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn;
     private readonly StackPanel _outPanel = new(), _inPanel = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
-    private readonly StackPanel _playerList = new() { Margin = new Thickness(4, 0, 4, 2) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
+    private readonly StackPanel _playerList = new() { Margin = new Thickness(4, 2, 4, 2) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
     private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     private readonly StackPanel _chatLines = new() { Margin = new Thickness(4, 0, 4, 2) };
     // Fokussierbar: ohne Maus rollt man den Verlauf mit den Pfeiltasten.
-    private readonly ScrollViewer _chatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(90), Margin = new Thickness(-4, 0, -4, 6) };
+    private readonly ScrollViewer _chatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(126), Margin = new Thickness(-4, 0, -4, 6) };
     private IReadOnlyList<LobbySession.ChatLine> _chatShown = Array.Empty<LobbySession.ChatLine>();
     private readonly TextBlock _chatNote = Note(), _aloneNote = Note(); // Meldungen stehen dort, wo man geklickt hat
     private readonly DispatcherTimer _noteClear = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -313,7 +313,7 @@ public sealed class LobbyWindow : Window
         _playersBlock.Children.Add(_playerScroll);
 
         // Chat: die Zeile erscheint als Sprechblase über deiner Krabbe, bei allen in der Lobby.
-        _talkBlock.Children.Add(Label("Etwas sagen"));
+        _talkBlock.Children.Add(Label("Chat"));
         _chatScroll.Content = _chatLines;
         _chatScroll.FocusVisualStyle = (Style)FindResource("PixelFocus");
         _chatScroll.Visibility = Visibility.Collapsed;
@@ -325,7 +325,13 @@ public sealed class LobbyWindow : Window
         _chat = new TextBox { MaxLength = Protocol.MaxChatLength, VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(_chat, "Etwas sagen");
         _chat.Text = _session.ChatDraft; // ein halber Satz überlebt Esc und Schließen
-        _chat.TextChanged += (_, _) => _session.ChatDraft = _chat.Text;
+        // Die Aufforderung steht im Feld, über dem Verlauf wäre sie weit weg vom Tippen; beim ersten Zeichen ist sie weg.
+        var placeholder = PixelType.Hint("Etwas sagen", new Thickness(10, 0, 10, 0));
+        placeholder.IsHitTestVisible = false;
+        placeholder.VerticalAlignment = VerticalAlignment.Center;
+        void SyncPlaceholder() => placeholder.Visibility = _chat.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SyncPlaceholder();
+        _chat.TextChanged += (_, _) => { _session.ChatDraft = _chat.Text; SyncPlaceholder(); };
         void Say()
         {
             if (_session.SendChat(_chat.Text)) _chat.Clear();
@@ -336,7 +342,10 @@ public sealed class LobbyWindow : Window
         _chat.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Say(); } };
         sayBtn.Click += (_, _) => Say();
         chatRow.Children.Add(sayBtn);
-        chatRow.Children.Add(_chat);
+        var chatField = new Grid();
+        chatField.Children.Add(_chat);
+        chatField.Children.Add(placeholder);
+        chatRow.Children.Add(chatField);
         _talkBlock.Children.Add(chatRow);
         _talkBlock.Children.Add(_chatNote);
 
@@ -1018,7 +1027,7 @@ public sealed class LobbyWindow : Window
     /// <param name="id">Id des Spielers; bei einem selbst null: statt des Aktionsmenüs steht dort "Ändern".</param>
     private UIElement PlayerRow(string name, string color, string? hat, string? id)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var row = new DockPanel(); // ohne Abstand: die Krabben haben selbst Luft, und der Chat braucht die Höhe
         if (id != null)
         {
             // Dieselben Aktionen wie der Rechtsklick auf die Krabbe, aber auch per Tastatur erreichbar.
