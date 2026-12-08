@@ -34,7 +34,8 @@ public sealed class LobbyWindow : Window
         return img;
     }
     // Zehn Farben passen nicht in eine Zeile: 5 × 46 DIP (Feld 40 + Abstand 6) bricht genau in 5 + 5, statt 7 + 3.
-    private readonly WrapPanel _swatches = new() { Width = PixelType.Scaled(5 * 46), HorizontalAlignment = HorizontalAlignment.Left }, _hats = new();
+    private readonly WrapPanel _swatches = new() { Width = PixelType.Scaled(5 * 46), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly UniformGrid _hats = new() { Columns = 4 };
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
@@ -817,9 +818,12 @@ public sealed class LobbyWindow : Window
             var picture = new Image { Source = SpriteRenderer.Create(CrabSprites.Compose(new CrabPose(), key), PetColors.Palette(_settings.Color)) };
             PixelType.SnapPixels(picture, CrabSprites.W, CrabSprites.H, PixelType.Unit(2));
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
+            var stack = new StackPanel(); // Wort unter dem Bild wie bei den Emotes: sonst ist "Keins" nur eine weitere Krabbe
+            stack.Children.Add(picture);
+            stack.Children.Add(new TextBlock { Text = label, Foreground = Ink, FontSize = PixelType.Scaled(12), HorizontalAlignment = HorizontalAlignment.Center });
             var b = new RadioButton
             {
-                GroupName = "crab-hat", Style = style, Content = picture, IsChecked = key == _settings.Hat, ToolTip = label,
+                GroupName = "crab-hat", Style = style, Content = stack, IsChecked = key == _settings.Hat,
                 Margin = new Thickness(0, 4, 6, 0),
             };
             AutomationProperties.SetName(b, "Zubehör " + label);
