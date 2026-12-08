@@ -254,7 +254,7 @@ public sealed class LobbyWindow : Window
         _lobbyRows.Margin = new Thickness(4, 0, 4, 2);
         _listBlock.Children.Add(new ScrollViewer
         {
-            Content = _lobbyRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(132),
+            Content = _lobbyRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150),
             Focusable = false, Margin = new Thickness(-4, 0, -4, 0),
         });
         _lobbyRows.Children.Add(PixelType.Hint("Lade …"));
@@ -978,7 +978,7 @@ public sealed class LobbyWindow : Window
         bool noServer = string.IsNullOrWhiteSpace(_settings.ServerUrl);
         _listBlock.Visibility = noServer ? Visibility.Collapsed : Visibility.Visible;
         var shown = $"{noServer}|{_session.ListFailed}|{_session.Busy}|"
-            + (list == null ? "?" : string.Join("\n", list.Select(l => $"{l.Code}|{l.Host}|{l.Count}")));
+            + (list == null ? "?" : string.Join("\n", list.Select(l => $"{l.Code}|{l.Host}|{l.Count}|{l.Color}|{l.Hat}")));
         if (shown == _lobbiesShown) return;
         _lobbiesShown = shown;
         var focused = FocusedKey(_lobbyButtons);
@@ -998,11 +998,16 @@ public sealed class LobbyWindow : Window
             join.Click += (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = false; _ = _session.JoinAsync(code); };
             DockPanel.SetDock(join, Dock.Right);
             row.Children.Add(join);
-            row.Children.Add(new TextBlock
-            {
-                Text = $"{l.Host}  ·  {l.Count}/{Protocol.MaxPlayers}", FontSize = PixelType.Body, Foreground = Ink,
-                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-            });
+            // Die Krabbe des Gastgebers wie in der Spielerliste. Ältere Server schicken kein Aussehen: dann bleibt die Zeile Text.
+            bool crab = l.Color != null;
+            if (crab) row.Children.Add(MiniCrab(Protocol.SanitizeColor(l.Color), Protocol.SanitizeHat(l.Hat)));
+            // Die Anzahl ist zuerst angedockt: bei langen Namen wird nur der Name gekürzt.
+            var text = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(crab ? 10 : 0, 0, 0, 0) };
+            var count = new TextBlock { Text = $"  ·  {l.Count}/{Protocol.MaxPlayers}", FontSize = PixelType.Body, Foreground = Ink };
+            DockPanel.SetDock(count, Dock.Right);
+            text.Children.Add(count);
+            text.Children.Add(new TextBlock { Text = l.Host, FontSize = PixelType.Body, Foreground = Ink, TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Children.Add(text);
             _lobbyRows.Children.Add(row);
             _lobbyButtons[code] = join;
         }

@@ -73,12 +73,15 @@ public sealed class NetMessage
     public List<LobbyInfo>? Lobbies { get; set; }
 }
 
-/// <summary>Eine offene Lobby in der Liste: Code, Name des Gastgebers, Anzahl Spieler.</summary>
+/// <summary>Eine offene Lobby in der Liste: Code, Name und Aussehen des Gastgebers, Anzahl Spieler.</summary>
 public sealed class LobbyInfo
 {
     public string Code { get; set; } = "";
     public string Host { get; set; } = "";
     public int Count { get; set; }
+    /// <summary>Farbe des Gastgebers; null bei älteren Servern, dann zeigt die App die Zeile ohne Krabbe.</summary>
+    public string? Color { get; set; }
+    public string? Hat { get; set; }
 }
 
 public sealed class PlayerInfo

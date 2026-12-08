@@ -39,9 +39,11 @@ Check "B sieht As Emote" ($m.type -eq "emote" -and $m.anim -eq "baeh" -and $m.id
 Start-Sleep -Milliseconds 600
 Send $a '{"type":"emote","anim":"<script>"}'
 Check "unbekanntes Emote faellt weg" ((Recv $b 800) -eq "<timeout>")
-$p = Open; Send $p '{"type":"create","name":"Offen","public":true}'; [void](Recv $p)
+$p = Open; Send $p '{"type":"create","name":"Offen","public":true,"color":"teal","hat":"hut"}'; [void](Recv $p)
 $l = Open; Send $l '{"type":"list"}'; $m = Recv $l | ConvertFrom-Json
 Check "Liste zeigt die offene Lobby, nicht die private" ($m.type -eq "lobbies" -and ($m.lobbies | Where-Object host -eq "Offen").count -eq 1 -and -not ($m.lobbies | Where-Object code -eq $code))
+$o = $m.lobbies | Where-Object host -eq "Offen"
+Check "Liste zeigt Farbe und Zubehoer des Gastgebers" ($o.color -eq "teal" -and $o.hat -eq "hut")
 # Profil aendern, auch in der Lobby: alle anderen sehen es, spaeter Beitretende auch
 Start-Sleep -Milliseconds 500
 Send $a '{"type":"profile","name":"Neu","color":"teal","hat":"hut"}'

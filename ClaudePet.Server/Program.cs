@@ -521,7 +521,7 @@ sealed class LobbyManager
             list = _lobbies.Values
                 .Where(l => l.Public && l.Members.Count is > 0 and < Protocol.MaxPlayers)
                 .OrderByDescending(l => l.Members.Count).Take(20)
-                .Select(l => new LobbyInfo { Code = l.Code, Host = l.Members[0].Name, Count = l.Members.Count }).ToList();
+                .Select(l => new LobbyInfo { Code = l.Code, Host = l.Members[0].Name, Count = l.Members.Count, Color = l.Members[0].Color, Hat = l.Members[0].Hat }).ToList();
         }
         await c.SendAsync(new NetMessage { Type = MessageTypes.Lobbies, Lobbies = list });
     }
