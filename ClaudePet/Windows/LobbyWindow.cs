@@ -39,12 +39,12 @@ public sealed class LobbyWindow : Window
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
-    private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
+    private readonly ScrollViewer _playerScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(152), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn, _doneBtn;
     private readonly UIElement _title, _editTitle; // beim Bearbeiten heißt der Kopf "Deine Krabbe"
     private readonly StackPanel _outPanel = new(), _inPanel = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
-    private readonly StackPanel _playerList = new() { Margin = new Thickness(4, 2, 4, 2) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
+    private readonly StackPanel _playerList = new() { Margin = new Thickness(4) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
     private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     private readonly StackPanel _chatLines = new() { Margin = new Thickness(4, 0, 4, 2) };
     // Fokussierbar: ohne Maus rollt man den Verlauf mit den Pfeiltasten.
