@@ -265,7 +265,7 @@ public sealed class LobbyWindow : Window
         listHead.Children.Add(Label("Offene Lobbys"));
         _listBlock.Margin = new Thickness(0, 6, 0, 0);
         _listBlock.Children.Add(listHead);
-        _lobbyRows.Margin = new Thickness(4, 0, 4, 2);
+        _lobbyRows.Margin = new Thickness(4, 0, 4, 4);
         _listBlock.Children.Add(new ScrollViewer
         {
             Content = _lobbyRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150),
