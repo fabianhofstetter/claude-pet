@@ -30,12 +30,7 @@ public static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.DispatcherUnhandledException += (_, e) =>
         {
-            try
-            {
-                File.AppendAllText(Path.Combine(AppSettings.Folder, "error.log"),
-                    $"[{DateTime.Now:s}] {e.Exception}\n\n");
-            }
-            catch { }
+            LogError(e.Exception);
             e.Handled = true; // Krabbe soll weiterleben
         };
 
@@ -53,6 +48,7 @@ public static class Program
                 try { single.WaitOne(); }
                 catch (AbandonedMutexException) { } // die alte ist weg, ohne freizugeben: der Mutex gehört jetzt uns
             }
+            pet.AnnounceUpdated(); // erst nach dem Warten: solange es blockiert, liefe die Blase ungesehen ab
         }
         Updater.DeleteLeftovers(Environment.ProcessPath!);
         // "--join CODE@ws://…" tritt gleich bei (für Lasttests, siehe bench.ps1).
@@ -66,5 +62,11 @@ public static class Program
         }
         app.Run();
         single.ReleaseMutex(); // nach einem Update wartet die neue Instanz darauf, nicht erst auf das Ende des Prozesses
+    }
+
+    internal static void LogError(Exception e)
+    {
+        try { File.AppendAllText(Path.Combine(AppSettings.Folder, "error.log"), $"[{DateTime.Now:s}] {e}\n\n"); }
+        catch { }
     }
 }

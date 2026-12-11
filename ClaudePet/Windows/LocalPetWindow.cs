@@ -10,7 +10,7 @@ using ClaudePet.Sprites;
 namespace ClaudePet.Windows;
 
 /// <summary>Die eigene Krabbe: läuft herum, lässt sich streicheln, reagiert aufs Tippen, kann hochgehoben werden.</summary>
-public sealed class LocalPetWindow : PetWindow
+public sealed partial class LocalPetWindow : PetWindow
 {
     private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing, Dance }
 
@@ -109,7 +109,9 @@ public sealed class LocalPetWindow : PetWindow
         _typingUndecided = !settings.Welcomed;
         // Solange die Frage offen ist, hängt kein Hook: Menü, Hilfe und Lobby zeigen "aus", ein Ja im Menü ist ein echter Klick.
         if (_typingUndecided) settings.ShowTyping = false;
-        if (settings.ShowTyping) _keys.Start();
+        // Erst wenn die Nachrichtenschleife läuft: nach einem Update wartet der Start noch auf die alte Instanz,
+        // und Windows hängt einen Hook wieder aus, der solange nicht antwortet.
+        if (settings.ShowTyping) Dispatcher.BeginInvoke(_keys.Start);
         _session.PettedBy += name =>
         {
             Pet();
@@ -328,6 +330,7 @@ public sealed class LocalPetWindow : PetWindow
         UpdateTour(now);
         UpdateCounter(now);
         WatchClipboard(now);
+        WatchUpdate(now);
         if (_helpBadge != null)
         {
             var want = BubbleBusy ? Visibility.Hidden : Visibility.Visible;
@@ -773,7 +776,7 @@ public sealed class LocalPetWindow : PetWindow
     /// Das Menü als Daten: Rechtsklick-Menü und Tray-Menü zeigen beide genau das hier.
     /// Oben, was man jetzt gleich braucht (weg da, Lobby, Hilfe), in der Mitte Einstellungen, unten Beenden allein.
     /// In der Lobby wandern alle Lobby-Aktionen unter einen Eintrag, damit die oberste Ebene bei sieben bleibt.
-    /// Ohne Lobby und ohne verpasste Meldung sind es sechs Einträge auf der obersten Ebene.
+    /// Ein wartendes Update steht ganz oben: wer "Später" gesagt hat, findet es dort wieder.
     /// </summary>
     private List<MenuEntry> BuildMenuModel()
     {
@@ -818,8 +821,14 @@ public sealed class LocalPetWindow : PetWindow
             MenuEntry.Radio("_Mittel", _settings.Scale == 5, _ => SetScale(5)),
             MenuEntry.Radio("_Groß", _settings.Scale == 7, _ => SetScale(7))));
 
+        if (Updater.Enabled)
+            items.Add(MenuEntry.Toggle("Nach U_pdates suchen", _settings.CheckUpdates, SetCheckUpdates));
+
         items.Add(MenuEntry.Separator());
         items.Add(MenuEntry.Item("_Beenden", () => _ = QuitAsync()));
+
+        if (_updating) items.Insert(0, MenuEntry.Item("Lade Update …", () => { }, enabled: false));
+        else if (_update is { } update) items.Insert(0, MenuEntry.Item($"_Update auf {update.Version}", () => _ = UpdateAsync()));
         return items;
     }
 
