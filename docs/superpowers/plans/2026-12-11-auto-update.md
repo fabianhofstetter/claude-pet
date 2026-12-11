@@ -120,6 +120,12 @@ foreach (var (name, bad) in new[] {
     ("Server weg", good with { Url = "http://localhost:5096/x" }) })
     Check($"{name}: Fehler und keine Datei", await Throws(() => Updater.DownloadAsync(bad, target, null)) && !File.Exists(target));
 
+// Prüfen übers Netz: nie ein Fehler nach außen
+Environment.SetEnvironmentVariable("CLAUDEPET_UPDATE_URL", "http://localhost:5096/latest");
+Check("Server weg: kein Update, kein Fehler", await Updater.CheckAsync() == null);
+Environment.SetEnvironmentVariable("CLAUDEPET_UPDATE_URL", "http://localhost:5097/latest");
+Check("Antwort ist kein JSON: kein Update", await Updater.CheckAsync() == null);
+
 Directory.Delete(dir, true);
 Console.WriteLine($"FAILS={fails}");
 return fails;
@@ -133,11 +139,19 @@ Expected: Build-Fehler, `Updater` existiert nicht.
 `Parse`: Tag ohne führendes `v` per `Version.TryParse`; Download-URL muss `https` und Host `github.com` sein, bei `localFeed` Loopback. `DownloadAsync`: `HttpCompletionOption.ResponseHeadersRead`, Abbruch nach 30 s ohne neue Daten und sobald mehr als `Size` Bytes kommen; SHA-256 beim Schreiben mitrechnen (`IncrementalHash`); `progress` in ganzen Prozent, nur bei Änderung.
 
 - [ ] **Step 4: Version setzen**
-`ClaudePet.csproj`: `<Version>0.0.0</Version>` mit Kommentar, dass der Release-Workflow sie setzt. In `release.yml` bekommt der Build-Schritt `shell: pwsh` und `-p:Version=$($env:GITHUB_REF_NAME.TrimStart('v'))`; der Rest des Befehls bleibt.
+`ClaudePet.csproj`: `<Version>0.0.0</Version>` mit Kommentar, dass der Release-Workflow sie setzt. In `release.yml` bekommt der Build-Schritt `shell: pwsh` und `-p:Version=$($env:GITHUB_REF_NAME.TrimStart('v'))`; der Rest des Befehls bleibt. Direkt danach, vor dem Signieren, ein Schritt, der den Job abbricht, wenn die Version nicht angekommen ist (eine `0.0.0`-exe würde nie wieder nach Updates suchen):
+```yaml
+      - name: Version prüfen
+        shell: pwsh
+        run: |
+          $soll = $env:GITHUB_REF_NAME.TrimStart('v') + '.0'
+          $ist = (Get-Item dist/win-x64/ClaudePet.exe).VersionInfo.FileVersion
+          if ($ist -ne $soll) { throw "exe meldet $ist, Tag verlangt $soll" }
+```
 
-- [ ] **Step 5: Test laufen lassen**
-Run: `dotnet run --file tests/UpdaterTests.cs`
-Expected: `FAILS=0`
+- [ ] **Step 5: Test und Version prüfen**
+Run: `dotnet run --file tests/UpdaterTests.cs` → `FAILS=0`
+Run: den Publish-Befehl aus `release.yml` mit `-p:Version=0.7.0`, dann `(Get-Item dist/win-x64/ClaudePet.exe).VersionInfo.FileVersion` → `0.7.0.0`
 
 - [ ] **Step 6: Commit** – `Update: neue Version finden und geprüft herunterladen`
 
@@ -199,6 +213,7 @@ Check("Programm endet ohne Meldung: Fehler", await Throws(() => { Updater.Start(
 - Bei `--updated`: nach dem Anlegen des Mutex `Updater.SignalReady(profile)`, dann bis zu 30 s auf den Mutex warten (`AbandonedMutexException` heißt: die alte ist weg, weiter). Erst wenn das nicht klappt, die „läuft schon“-Meldung.
 - Danach, in jedem Start: `Updater.DeleteLeftovers(Environment.ProcessPath!)`.
 - `--rejoin KEY` an `session.JoinAsync(code, server, key)` durchreichen.
+- Nach `app.Run()`: `single.ReleaseMutex()`, damit die neue Instanz nicht warten muss, bis der alte Prozess ganz weg ist.
 
 - [ ] **Step 5: `LobbySession`** – `rejoinKey` in die Join-Nachricht (`Rejoin = rejoinKey`), Property `RejoinKey` liefert `_rejoinKey`.
 
@@ -237,10 +252,11 @@ Liegt ein Update vor: ganz oben `_Update auf {v}` (während des Ladens `Lade Upd
 - [ ] **Step 3: README**
 - „Loslegen“: ein Satz, dass die Krabbe neue Versionen selbst anbietet.
 - „Im Menü“: `Nach Updates suchen` ergänzen. „Entwicklung“: `dotnet run --file tests/UpdaterTests.cs` und `ClaudePet/update-test.ps1`.
+- „Tippen und Privatsphäre“: neuer Punkt `**Updates:** Beim Start und einmal am Tag fragt die App bei GitHub nach der neuesten Version. GitHub sieht dabei deine IP-Adresse. Abschalten im Menü unter **Nach Updates suchen**.`
 - „Privacy“: Der erste Satz bekommt die Ausnahme: `When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”.`
 
 - [ ] **Step 4: `ClaudePet/update-test.ps1`** (Stil wie `bench.ps1`, `Check`-Ausgabe wie `ClaudePet.Server/rejoin-test.ps1`, Parameter `-Corrupt`)
-1. Zweimal veröffentlichen in einen Temp-Ordner: `dotnet publish ClaudePet -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:Version=0.0.1 -o <tmp>\alt` und `0.0.2` nach `<tmp>\neu`.
+1. Zweimal in einen Temp-Ordner veröffentlichen, mit **genau den Schaltern aus `release.yml`** (nur so testet man das Entpacken beim ersten Start mit): einmal `-p:Version=0.0.1 -o <tmp>\alt`, einmal `-p:Version=0.0.2 -o <tmp>\neu`.
 2. `%AppData%\ClaudePet\settings-updatetest.json` schreiben: `Welcomed`, `HelpSeen`, `NameChosen`, `GesturesShown` = true, `ShowTyping` = false.
 3. Lobby-Server auf Port 5099 starten; Feed auf `http://localhost:5098/` (Job mit `HttpListener`): `/latest` liefert JSON mit `v0.0.2`, Größe und SHA-256 der neuen exe (bei `-Corrupt` eine falsche), `/ClaudePet.exe` die Datei.
 4. Gast A erstellt eine Lobby. `alt\ClaudePet.exe --profile updatetest --join CODE@ws://localhost:5099/ws` mit `CLAUDEPET_UPDATE_URL` starten. Nach `playerJoined` verlässt A die Lobby: die Krabbe ist allein.
