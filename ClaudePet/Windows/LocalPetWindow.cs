@@ -366,7 +366,7 @@ public sealed partial class LocalPetWindow : PetWindow
         var (code, server) = Invite.Parse(link);
         if (server == null || code.Length != ClaudePet.Shared.Protocol.CodeLength) return;
         if (!IsVisible) ToggleHidden();
-        if (_tour != Tour.Off) EndTour(); // zuerst: sonst verdrängt der nächste Hinweis die Frage
+        PauseTour(); // zuerst: sonst verdrängt der nächste Hinweis die Frage
         Interact();
         bool otherServer = !string.IsNullOrWhiteSpace(_settings.ServerUrl) && !string.Equals(server, _settings.ServerUrl.Trim(), StringComparison.OrdinalIgnoreCase);
         if (_session.InLobby && _session.Code == code && !otherServer)
@@ -503,6 +503,7 @@ public sealed partial class LocalPetWindow : PetWindow
     {
         Interact(); // "Rundgang nochmal" aus der Hilfe: eine schlafende Krabbe wacht dafür auf
         _tour = Tour.Stroke;
+        _pausedTour = Tour.Off;
         _skipRest = false;
         _tourShown = 0;
         _tourAt = Now + delay;
@@ -540,6 +541,27 @@ public sealed partial class LocalPetWindow : PetWindow
         if (_tour == Tour.Off) EndTour();
     }
 
+    private Tour _pausedTour = Tour.Off;
+
+    /// <summary>Eine Einladung geht vor: der Rundgang wartet und macht danach beim selben Hinweis weiter.</summary>
+    private void PauseTour()
+    {
+        if (_tour == Tour.Off) return;
+        // Vor der neuen Frage: die Antwort auf eine verdrängte Rundgang-Frage findet so keinen Rundgang, den sie weiterschalten könnte.
+        (_pausedTour, _tour) = (_tour, Tour.Off);
+        _tourAt = Now + 3;
+    }
+
+    /// <summary>Weiter, wenn die Einladung erledigt ist: keine Frage oder Meldung mehr, Beitritt durch, Lobby-Fenster (Namensfeld) zu.</summary>
+    private void ResumeTour(double now)
+    {
+        if (BubbleHoldsPet || _session.Busy || _lobbyWindow is { IsVisible: true }) { _tourAt = now + 3; return; }
+        if (now < _tourAt) return;
+        (_tour, _pausedTour) = (_pausedTour, Tour.Off);
+        _tourShown = 0;
+        Interact(); // eine inzwischen eingeschlafene Krabbe wacht dafür auf
+    }
+
     private void EndTour()
     {
         Interact(); // die Schlafuhr beginnt neu: der letzte Hinweis (Menü, Symbol neben der Uhr) soll nicht vor einer schlafenden Krabbe stehen
@@ -559,6 +581,7 @@ public sealed partial class LocalPetWindow : PetWindow
 
     private void UpdateTour(double now)
     {
+        if (_pausedTour != Tour.Off && IsVisible && !Crab.ContextMenu.IsOpen) ResumeTour(now);
         if (_tour == Tour.Off || now < _tourAt || !IsVisible || Crab.ContextMenu.IsOpen) return; // versteckt oder Menü offen: kein Hinweis ins Leere
         // Nicht dazwischenreden, wenn die Krabbe schläft, gehalten wird oder fällt.
         if (_state is not (State.Idle or State.Walk)) { _tourAt = now + 3; return; }

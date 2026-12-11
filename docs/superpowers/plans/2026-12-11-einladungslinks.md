@@ -6,7 +6,7 @@
 - Zweig `claude/objective-ptolemy-2283d9`. Enthält das unveröffentlichte Auto-Update (Merge `d0a5e24`). Design: `6f66e25`.
 - Task 1 (`f38d0ae`), 2 (`383715f`), 3 (`cdf2f59`) und 4 (`70c6b5a`) sind fertig und getestet: `tests/InviteTests.cs`, die Server-Skripte, `ClaudePet/link-test.ps1`, `ClaudePet/lobby-back-test.ps1` (beide brauchen Debug-Builds von App und Server).
 - Offen: Link-Seite noch nicht im Browser angesehen; Browser-Klick mit Release-Build (Registry) ungetestet; „Beenden“ und „Lobby verlassen“ nicht per Klick geprüft.
-- Fabian fragen: Klickt ein neuer Nutzer den Link während des ersten Rundgangs an, endet der (so im Spec) und die Farbwahl kommt nie wieder. Ist das ok?
+- Entschieden: Der erste Rundgang pausiert für eine Einladung und wird danach nachgeholt (gebaut, in `link-test.ps1` geprüft).
 - Pausiert nur wegen des Nutzungslimits. Nächster Schritt: Task 5.
 - Ausführung: selbst in der Sitzung (superpowers:executing-plans), ein Commit je Task.
 

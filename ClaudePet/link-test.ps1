@@ -119,6 +119,20 @@ try {
   Check "click Beitreten" (Click $pet.Id "Beitreten")
   $e = WaitText $pet.Id "Diese Lobby gibt es nicht mehr*"
   Check "says the lobby is gone: $e" ($null -ne $e)
+
+  # 7. first start: the tour pauses for the invite and goes on afterwards
+  Stop-Process -Id $pet.Id -Force; $pet.WaitForExit(5000) | Out-Null
+  Set-Content $settings '{"Name":"Linktest","NameChosen":false,"Welcomed":false,"ShowTyping":false}' -Encoding utf8
+  $pet = Start-Process $exe -ArgumentList "--profile linktest" -PassThru
+  Check "first start reaches the color question" ($null -ne (WaitText $pet.Id "Welche Farbe*" 90))
+  Check "link during the color question" (Second (Link $c2))
+  Check "invite comes first" ($null -ne (WaitText $pet.Id "Du bist eingeladen*"))
+  Check "click Beitreten" (Click $pet.Id "Beitreten")
+  Check "no tour while the name window is open" ($null -eq (WaitText $pet.Id "Welche Farbe*" 7))
+  Check "click Beitreten in the window" (Click $pet.Id "Beitreten")
+  Check "host 2 sees the guest" ($null -ne (WaitFor $h2 "playerJoined"))
+  foreach ($w in Elements $pet.Id) { try { if ($w.Current.Name -like "*Lobby*" -and $w.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } } catch {} }
+  Check "the color question comes back" ($null -ne (WaitText $pet.Id "Welche Farbe*" 30))
 }
 finally {
   if ($pet -and -not $pet.HasExited) { Stop-Process -Id $pet.Id -Force; $pet.WaitForExit(5000) | Out-Null }

@@ -61,7 +61,7 @@ Alles ab hier sind Entscheidungen von Claude, soweit nicht oben genannt.
 ### Die Frage
 - „Du bist eingeladen. Lobby beitreten?“ Zeigt der Link auf einen anderen als den gespeicherten Server, steht dessen Name dabei.
 - In einer anderen Lobby: „Du bist eingeladen. Lobby wechseln?“ In derselben: nur „Du bist schon drin.“
-- Sie hat Vorrang: Eine versteckte Krabbe kommt zurück, ein laufender Rundgang endet (die Tipp-Frage kommt dann wie bisher beim nächsten Start). Während eines Updates passiert nichts.
+- Sie hat Vorrang: Eine versteckte Krabbe kommt zurück, ein laufender Rundgang pausiert und geht danach beim selben Hinweis weiter (von Fabian entschieden, 11.12.2026). Während eines Updates passiert nichts.
 - Noch nie einen Namen gewählt: Nach **Beitreten** geht das Lobby-Fenster auf, mit Namensfeld und einem Knopf **Beitreten**.
 - Gibt es die Lobby nicht mehr: „Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.“
 - Keine Antwort (45 s): nichts passiert, man kann den Link noch einmal anklicken.
