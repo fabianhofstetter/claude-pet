@@ -71,6 +71,31 @@ Check("Antwort ist kein JSON: kein Update", await Updater.CheckAsync() == null);
 Environment.SetEnvironmentVariable("CLAUDEPET_UPDATE_URL", "http://localhost:5097/feed");
 Check("lokales Release wird gefunden", await Updater.CheckAsync() is { } found && found.Version == new Version(0, 7, 0));
 
+// Tauschen
+var exe = Path.Combine(dir, "ClaudePet (1).exe");
+var fresh = exe + ".new";
+void Reset() { File.WriteAllText(exe, "alt"); File.WriteAllText(fresh, "neu"); File.WriteAllText(exe + ".old", "uralt"); }
+Reset();
+Updater.Swap(exe, fresh, () => { });
+Check("getauscht, trotz altem .old", File.ReadAllText(exe) == "neu" && File.ReadAllText(exe + ".old") == "alt" && !File.Exists(fresh));
+Reset();
+Check("Start scheitert: Fehler kommt an", await Throws(() => { Updater.Swap(exe, fresh, () => throw new Exception("blockiert")); return Task.CompletedTask; }));
+Check("Start scheitert: alte exe wieder da", File.ReadAllText(exe) == "alt");
+Reset();
+File.Delete(fresh);
+Check("neue Datei fehlt: alte exe bleibt", await Throws(() => { Updater.Swap(exe, fresh, () => { }); return Task.CompletedTask; }) && File.ReadAllText(exe) == "alt");
+Reset();
+Updater.DeleteLeftovers(exe);
+Check("Reste weg", File.Exists(exe) && !File.Exists(fresh) && !File.Exists(exe + ".old"));
+
+// Neustart
+Check("ohne Lobby", Updater.RestartArgs("", null, null, null).SequenceEqual(new[] { "--updated" }));
+Check("mit Profil und Lobby", Updater.RestartArgs("2", "K7M3QX", "wss://x/ws", "ABC")
+    .SequenceEqual(new[] { "--updated", "--profile", "2", "--join", "K7M3QX@wss://x/ws", "--rejoin", "ABC" }));
+var waited = System.Diagnostics.Stopwatch.StartNew();
+Check("Programm endet ohne Meldung: Fehler", await Throws(() => { Updater.Start(Path.Combine(Environment.SystemDirectory, "where.exe"), new[] { "x-gibt-es-nicht" }, "test"); return Task.CompletedTask; }));
+Check("... sofort, nicht erst nach der Zeitgrenze", waited.Elapsed < TimeSpan.FromSeconds(20));
+
 Directory.Delete(dir, true);
 Console.WriteLine($"FAILS={fails}");
 return fails;

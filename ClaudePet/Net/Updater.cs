@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -8,7 +9,7 @@ namespace ClaudePet.Net;
 /// <summary>Ein neueres Release. Sha256: 64 Hex-Zeichen, klein.</summary>
 public sealed record UpdateInfo(Version Version, string Url, long Size, string Sha256);
 
-/// <summary>Findet neue Releases auf GitHub und lädt sie geprüft herunter.</summary>
+/// <summary>Findet neue Releases auf GitHub, lädt sie geprüft herunter, tauscht die exe und startet sie.</summary>
 public static class Updater
 {
     public const string LatestUrl = "https://api.github.com/repos/fabianhofstetter/claude-pet/releases/latest";
@@ -104,6 +105,72 @@ public static class Updater
             throw;
         }
     }
+
+    /// <summary>Womit die neue Instanz startet: gleiches Profil und, wenn man in einer Lobby war, dorthin zurück.</summary>
+    public static List<string> RestartArgs(string profile, string? code, string? server, string? rejoinKey)
+    {
+        var args = new List<string> { "--updated" };
+        if (profile.Length > 0) args.AddRange(["--profile", profile]);
+        if (code != null)
+        {
+            args.AddRange(["--join", Invite.Token(code, server)]);
+            if (rejoinKey != null) args.AddRange(["--rejoin", rejoinKey]);
+        }
+        return args;
+    }
+
+    /// <summary>Setzt die neue exe an die Stelle der laufenden und ruft start auf. Scheitert etwas, liegt die alte wieder dort.</summary>
+    public static void Swap(string exePath, string newPath, Action start)
+    {
+        var old = exePath + ".old";
+        // Eine laufende exe lässt sich nicht überschreiben, aber umbenennen. Außerhalb des try: scheitert das, gibt es nichts zurückzuholen.
+        File.Move(exePath, old, overwrite: true);
+        try
+        {
+            File.Move(newPath, exePath);
+            start();
+        }
+        catch
+        {
+            // wie beim Download: scheitert auch das Zurückbenennen, zählt trotzdem der erste Fehler
+            try { File.Move(old, exePath, overwrite: true); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>Startet die neue exe und wartet, bis sie "bereit" meldet. Tut sie das nicht, wird sie beendet und es gibt einen Fehler.</summary>
+    public static void Start(string exePath, IEnumerable<string> args, string profile)
+    {
+        // vor dem Start anlegen, sonst könnte die neue melden, bevor jemand zuhört
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, ReadyName(profile));
+        var info = new ProcessStartInfo(exePath) { UseShellExecute = false };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        using var process = Process.Start(info)!;
+        var waited = Stopwatch.StartNew();
+        while (!ready.WaitOne(200))
+        {
+            if (!process.HasExited && waited.Elapsed < TimeSpan.FromSeconds(60)) continue;
+            process.Kill();
+            process.WaitForExit(5000); // erst wenn sie weg ist, lässt sich ihre Datei wieder ersetzen
+            throw new InvalidOperationException("Die neue Version ist nicht gestartet.");
+        }
+    }
+
+    /// <summary>Die neue Instanz meldet der alten, dass sie läuft. Wartet niemand, passiert nichts.</summary>
+    public static void SignalReady(string profile)
+    {
+        if (EventWaitHandle.TryOpenExisting(ReadyName(profile), out var ready))
+            using (ready) ready.Set();
+    }
+
+    /// <summary>Räumt weg, was ein Update (oder ein abgebrochener Versuch) neben der exe liegen ließ.</summary>
+    public static void DeleteLeftovers(string exePath)
+    {
+        foreach (var path in new[] { exePath + ".old", exePath + ".new" })
+            try { File.Delete(path); } catch { } // noch gesperrt: dann beim nächsten Start
+    }
+
+    private static string ReadyName(string profile) => "ClaudePet-ready-" + (profile.Length == 0 ? "default" : profile);
 
     private static bool IsLocal(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.IsLoopback;
