@@ -48,7 +48,7 @@ public sealed class LobbyWindow : Window
     private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     private readonly StackPanel _chatLines = new() { Margin = new Thickness(4, 0, 4, 2) };
     // Fokussierbar: ohne Maus rollt man den Verlauf mit den Pfeiltasten.
-    private readonly ScrollViewer _chatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(126), Margin = new Thickness(-4, 0, -4, 6) };
+    private readonly ScrollViewer _chatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(126), IsTabStop = true, Margin = new Thickness(-4, 0, -4, 6) };
     private IReadOnlyList<LobbySession.ChatLine> _chatShown = Array.Empty<LobbySession.ChatLine>();
     private readonly TextBlock _chatNote = Note(), _aloneNote = Note(); // Meldungen stehen dort, wo man geklickt hat
     private readonly DispatcherTimer _noteClear = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -234,13 +234,15 @@ public sealed class LobbyWindow : Window
         _joinLabel = Label("Code oder Einladung"); // ohne Server hilft nur die ganze Einladung, siehe PrefillFromClipboard
         _joinBlock.Children.Add(_joinLabel);
         var joinRow = new DockPanel();
-        _joinBtn = new Button { Content = "Beitreten", Margin = new Thickness(10, 0, 0, 0) };
+        // Der Knopf muss wegen Dock.Right zuerst in die Reihe; Tab soll trotzdem erst ins Feld (TabIndex, gilt nur innerhalb der Reihe).
+        KeyboardNavigation.SetTabNavigation(joinRow, KeyboardNavigationMode.Local);
+        _joinBtn = new Button { Content = "Beitreten", Margin = new Thickness(10, 0, 0, 0), TabIndex = 1 };
         DockPanel.SetDock(_joinBtn, Dock.Right);
         // Kein MaxLength und keine Großschreibung: eine ganze Einladung enthält die Server-Adresse (Groß-/Kleinschreibung zählt dort).
         _codeInput = new TextBox
         {
             FontFamily = new FontFamily("Consolas"), FontSize = PixelType.Code, FontWeight = FontWeights.Bold,
-            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center, TabIndex = 0,
         };
         AutomationProperties.SetName(_codeInput, "Einladung oder Code");
         _codeInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Join(); } };
@@ -334,9 +336,10 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetName(_chatScroll, "Chatverlauf");
         _talkBlock.Children.Add(_chatScroll);
         var chatRow = new DockPanel();
-        var sayBtn = new Button { Content = "Sagen", Margin = new Thickness(10, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
+        KeyboardNavigation.SetTabNavigation(chatRow, KeyboardNavigationMode.Local); // wie beim Beitreten: erst das Feld, dann der Knopf
+        var sayBtn = new Button { Content = "Sagen", Margin = new Thickness(10, 0, 0, 0), Style = (Style)FindResource("PrimaryButton"), TabIndex = 1 };
         DockPanel.SetDock(sayBtn, Dock.Right);
-        _chat = new TextBox { MaxLength = Protocol.MaxChatLength, VerticalContentAlignment = VerticalAlignment.Center };
+        _chat = new TextBox { MaxLength = Protocol.MaxChatLength, VerticalContentAlignment = VerticalAlignment.Center, TabIndex = 0 };
         AutomationProperties.SetName(_chat, "Etwas sagen");
         _chat.Text = _session.ChatDraft; // ein halber Satz überlebt Esc und Schließen
         // Die Aufforderung steht im Feld, über dem Verlauf wäre sie weit weg vom Tippen; beim ersten Zeichen ist sie weg.
