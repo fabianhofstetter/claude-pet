@@ -99,7 +99,8 @@ public static class Updater
         }
         catch
         {
-            File.Delete(path);
+            // scheitert auch das Löschen (gesperrt, schreibgeschützt), zählt trotzdem der erste Fehler
+            try { File.Delete(path); } catch { }
             throw;
         }
     }
