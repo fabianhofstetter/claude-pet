@@ -24,6 +24,8 @@
 2. Die Krabbe zeigt in kurzen Sprechblasen, was man mit ihr machen kann: Streicheln, Farbe, die Frage nach dem Tippen, ihr Menü, Hochheben. Sie wartet jeweils, bis du es ausprobiert hast. Ein Rechtsklick beendet den Rundgang.
 3. Nachlesen kannst du jederzeit unter **So geht's** im Rechtsklick-Menü.
 
+Gibt es eine neue Version, bietet die Krabbe sie selbst an: Ein Klick auf **Ja**, und sie lädt sie und startet neu.
+
 Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü wie der Rechtsklick und ist auch ohne Maus erreichbar (Win+B). Ist die Krabbe versteckt, holt ein Klick auf das Symbol sie zurück. Solange sie weg ist, sagt der Tooltip, bis wann.
 
 ## Was die Krabbe kann
@@ -39,7 +41,7 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 | 60 s nichts tun | sie schläft ein (Zzz) |
 | Rechtsklick | ihr Menü (siehe unten) |
 
-**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby (in einer Lobby mit Fenster, Etwas sagen, Einladung kopieren und Emote) · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Beenden
+**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby (in einer Lobby mit Fenster, Etwas sagen, Einladung kopieren und Emote) · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
@@ -69,6 +71,7 @@ Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
 - Der **Zähler** ist ein eigener Schalter: Er zeigt sich nur nach einer längeren Tipp-Pause, höchstens alle 20 Sekunden.
 - In einer Lobby sehen Freunde standardmäßig **nicht**, wann du tippst. Erlauben kannst du das in der Lobby oder unter **Tippen**.
 - **Zwischenablage:** Solange du in keiner Lobby bist, prüft die Krabbe alle paar Sekunden, ob sich die Zwischenablage geändert hat, und liest dann nur nach, ob dort eine Claude-Pet-Einladung steht. Der Inhalt wird nicht gespeichert und nirgends hingeschickt; nur bei einem Treffer fragt sie, ob du beitreten willst.
+- **Updates:** Beim Start und einmal am Tag fragt die App bei GitHub nach der neuesten Version. GitHub sieht dabei deine IP-Adresse. Abschalten im Menü unter **Nach Updates suchen**.
 
 ## Barrierefreiheit
 - Ist in Windows *Animationen* ausgeschaltet, gilt automatisch der Ruhig-Modus.
@@ -122,6 +125,8 @@ dotnet run --project ClaudePet -- --profile 2
 
 Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`.
 
+Update-Checks: `dotnet run --file tests/UpdaterTests.cs`, und einmal alles echt (zwei Releases bauen, Update anbieten, Neustart, zurück in die Lobby): `ClaudePet/update-test.ps1`, mit `-Corrupt` für einen verfälschten Download.
+
 Release-Build (eine einzelne EXE):
 
 ```powershell
@@ -143,4 +148,4 @@ Releases are built from this repository by GitHub Actions (`.github/workflows/re
 - Committers and reviewers: [fabianhofstetter](https://github.com/fabianhofstetter)
 - Approvers: [fabianhofstetter](https://github.com/fabianhofstetter)
 
-**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to: only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. While you are not in a lobby the program checks the clipboard for a Claude Pet invitation; the clipboard content is neither stored nor sent anywhere.
+**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to, with one exception: When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”. Apart from that, only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. While you are not in a lobby the program checks the clipboard for a Claude Pet invitation; the clipboard content is neither stored nor sent anywhere.

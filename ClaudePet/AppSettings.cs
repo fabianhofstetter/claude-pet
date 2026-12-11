@@ -50,6 +50,15 @@ public sealed class AppSettings
     public string Monitor { get; set; } = "";
     public double MonitorX { get; set; } = 0.75;
 
+    /// <summary>Beim Start und einmal am Tag bei GitHub nach einer neuen Version fragen.</summary>
+    public bool CheckUpdates { get; set; } = true;
+
+    /// <summary>Das Profil, zu dem diese Einstellungen gehören ("" = das normale).</summary>
+    [JsonIgnore] public string Profile { get; private set; } = "";
+
+    /// <summary>Gesetzt, während ein Update die neue Instanz startet: sie liest die Datei, da darf diese hier nicht hineinschreiben.</summary>
+    [JsonIgnore] public bool Frozen { get; set; }
+
     [JsonIgnore] private string _path = "";
 
     public static AppSettings Load(string profile)
@@ -84,11 +93,13 @@ public sealed class AppSettings
         s.Hat = ClaudePet.Shared.Protocol.SanitizeHat(s.Hat);
         s.ServerUrl = (s.ServerUrl ?? "").Trim();
         s._path = path;
+        s.Profile = profile;
         return s;
     }
 
     public void Save()
     {
+        if (Frozen) return;
         try
         {
             Directory.CreateDirectory(Folder);

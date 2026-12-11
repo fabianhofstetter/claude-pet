@@ -29,12 +29,13 @@ public sealed class TrayIcon : IDisposable
             ShowCheckMargin = true,
             ShowImageMargin = false,
         };
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
             // Über eine Kopie: Dispose nimmt den Eintrag selbst aus der Liste. Das Überschriften-Bild lässt es stehen.
             foreach (var old in menu.Items.Cast<ToolStripItem>().ToArray()) { old.Image?.Dispose(); old.Dispose(); }
             menu.Items.Clear();
             Fill(menu.Items, buildMenu());
+            e.Cancel = false; // WinForms bricht das Öffnen eines noch leeren Menüs von vornherein ab
         };
 
         _icon = new NotifyIcon
