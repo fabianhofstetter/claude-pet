@@ -85,6 +85,8 @@ public sealed class LobbySession
     }
 
     private string? _rejoinKey;
+    /// <summary>Weist diese Krabbe beim Wiederbeitreten aus, auch nach einem Neustart durch ein Update.</summary>
+    public string? RejoinKey => _rejoinKey;
     private Task _stateSend = Task.CompletedTask;
 
     /// <summary>Die Lobby hat diese Krabbe erstellt: für die Meldung, wenn sie nach einem Abbruch nicht mehr da ist.</summary>
@@ -99,10 +101,11 @@ public sealed class LobbySession
 
     /// <param name="inviteServer">Adresse aus einer ganzen Einladung. Sie gilt nur für diesen Versuch und wird erst gespeichert,
     /// wenn der Beitritt geklappt hat: scheitert er, bleibt die eigene Adresse unangetastet.</param>
-    public Task JoinAsync(string code, string? inviteServer = null)
+    /// <param name="rejoinKey"><see cref="RejoinKey"/> von vor einem Neustart.</param>
+    public Task JoinAsync(string code, string? inviteServer = null, string? rejoinKey = null)
     {
         _creating = false;
-        return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat }, inviteServer);
+        return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Rejoin = rejoinKey }, inviteServer);
     }
 
     private string? _pendingServer, _connectedUrl;
