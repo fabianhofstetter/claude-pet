@@ -391,9 +391,32 @@ public sealed partial class LocalPetWindow : PetWindow
         _offeredInvite = link; // erst danach: eine ältere offene Frage räumt beim Verdrängen ihren eigenen Merker ab
     }
 
+    /// <summary>Nach einem normalen Start: war man in den letzten 24 Stunden in einer Lobby, fragt die Krabbe, ob sie zurück soll.</summary>
+    public void OfferLastLobby()
+    {
+        var (code, server) = (_settings.LastLobbyCode, _settings.LastLobbyServer);
+        if (code.Length == 0 || server.Length == 0 || DateTime.UtcNow - _settings.LastLobbyAt > TimeSpan.FromHours(24)) return;
+        var soon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; // erst soll die Krabbe da sein
+        soon.Tick += (_, _) =>
+        {
+            soon.Stop();
+            if (_session.InLobby || _session.Busy || Asking || _updating || _settings.Frozen || !_settings.Welcomed || !IsVisible) return;
+            if (_tour != Tour.Off) _tourAt = Now + 60; // die nachgeholte Tipp-Frage würde diese sonst verdrängen
+            Interact();
+            ShowChoice("Zurück in deine Lobby?", "Ja", "Nein danke", answer =>
+            {
+                _offeredInvite = null;
+                if (answer == false) _session.ForgetLobby(); // keine Antwort vergisst nichts
+                else if (answer == true && !_updating && !_settings.Frozen) _ = JoinInviteAsync(code, server);
+            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Beitreten.");
+            _offeredInvite = Invite.Token(code, server);
+        };
+        soon.Start();
+    }
+
     private async Task JoinInviteAsync(string code, string server)
     {
-        if (_session.InLobby) await _session.LeaveAsync(); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
+        if (_session.InLobby) await _session.LeaveAsync(forget: false); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
         await _session.JoinAsync(code, server);
     }
 
@@ -951,7 +974,7 @@ public sealed partial class LocalPetWindow : PetWindow
     private async Task QuitAsync()
     {
         if (_settings.Frozen) return; // ein Menü, das beim Start der neuen Instanz schon offen war
-        await _session.LeaveAsync();
+        await _session.LeaveAsync(forget: false);
         Application.Current.Shutdown();
     }
 

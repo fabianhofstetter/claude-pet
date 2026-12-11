@@ -70,6 +70,7 @@ public static class Program
             int rejoin = Array.IndexOf(args, "--rejoin");
             _ = session.JoinAsync(code, server, rejoin >= 0 && rejoin + 1 < args.Length ? args[rejoin + 1] : null);
         }
+        else if (link == null && !updated) pet.OfferLastLobby();
         app.Run();
         single.ReleaseMutex(); // nach einem Update wartet die neue Instanz darauf, nicht erst auf das Ende des Prozesses
     }

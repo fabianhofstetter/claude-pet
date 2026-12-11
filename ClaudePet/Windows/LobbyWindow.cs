@@ -643,7 +643,7 @@ public sealed class LobbyWindow : Window
         var (code, server) = Invite.Parse(link);
         if (_session.InLobby || server == null) return;
         _prefilled = _fromLink = _codeInput.Text = Invite.Token(code, server);
-        _joinNote.Text = "Einladung aus dem Link eingefügt.";
+        _joinNote.Text = "Einladung eingefügt.";
         Mark(_joinNote, error: false);
         _joinNote.Visibility = Visibility.Visible;
         _noInvite.Visibility = Visibility.Collapsed;

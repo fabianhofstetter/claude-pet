@@ -13,11 +13,15 @@ public sealed class LobbySession
 
     // Mehrere Klicks auf Farben oder Tippen im Namensfeld gehen als eine Änderung raus: der Server lässt höchstens eine je 400 ms durch.
     private readonly System.Windows.Threading.DispatcherTimer _profileTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly System.Windows.Threading.DispatcherTimer _rememberTimer = new() { Interval = TimeSpan.FromMinutes(10) };
     private readonly HashSet<string> _muted = new(); // nur für diesen Rechner ausgeblendet, bis man die Lobby verlässt
 
     public LobbySession(AppSettings settings)
     {
         _settings = settings;
+        // Auch wer tagelang drin ist und dann den Rechner ausschaltet, war "gerade eben" in der Lobby.
+        _rememberTimer.Tick += (_, _) => { if (!_reconnecting) RememberLobby(); };
+        _rememberTimer.Start();
         _profileTimer.Tick += (_, _) =>
         {
             _profileTimer.Stop();
@@ -108,7 +112,7 @@ public sealed class LobbySession
         return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Rejoin = rejoinKey }, inviteServer);
     }
 
-    private string? _pendingServer, _connectedUrl;
+    private string? _pendingServer, _connectedUrl, _requestedCode;
     private int _attempt;
 
     /// <summary>
@@ -122,6 +126,7 @@ public sealed class LobbySession
         LastError = null;
         ServerProblem = false;
         _pendingServer = inviteServer?.Trim();
+        _requestedCode = request.Code;
         int attempt = ++_attempt;
         Changed?.Invoke();
         if (!await EnsureConnectedAsync(reportErrors: true, server: _pendingServer))
@@ -139,8 +144,29 @@ public sealed class LobbySession
         }
     }
 
-    public async Task LeaveAsync()
+    private void RememberLobby()
     {
+        if (Code == null) return;
+        _settings.LastLobbyCode = Code;
+        _settings.LastLobbyServer = _connectedUrl ?? _settings.ServerUrl;
+        _settings.LastLobbyAt = DateTime.UtcNow;
+        _settings.Save();
+    }
+
+    public void ForgetLobby()
+    {
+        _settings.LastLobbyCode = "";
+        _settings.Save();
+    }
+
+    /// <param name="forget">false beim Beenden und beim Wechsel: dann kann man später zurück.</param>
+    public async Task LeaveAsync(bool forget = true)
+    {
+        if (InLobby)
+        {
+            if (forget) ForgetLobby();
+            else RememberLobby();
+        }
         _reconnecting = false;
         var client = _client;
         _client = null;
@@ -360,6 +386,7 @@ public sealed class LobbySession
                     _settings.Save();
                     _pendingServer = null;
                 }
+                RememberLobby();
                 foreach (var p in m.Players ?? new()) AddRemote(p);
                 Changed?.Invoke();
                 break;
@@ -428,6 +455,7 @@ public sealed class LobbySession
             case MessageTypes.Error:
                 var text = m.Text ?? "Das hat nicht geklappt. Versuche es noch einmal.";
                 Busy = false;
+                if (text == Protocol.UnknownCodeText && (_reconnecting ? Code : _requestedCode) == _settings.LastLobbyCode) ForgetLobby();
                 if (_reconnecting)
                 {
                     // Lobby gibt es nach dem Wiederverbinden nicht mehr. "Frag deinen Gastgeber" passt nur zu Gästen.

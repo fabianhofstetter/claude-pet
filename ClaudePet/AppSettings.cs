@@ -21,6 +21,10 @@ public sealed class AppSettings
     /// So landen nur eingeladene Freunde auf einem privaten Server, nicht jeder, der die App lädt.
     /// </summary>
     public string ServerUrl { get; set; } = "";
+    /// <summary>Die Lobby, in der man zuletzt war: nach einem Neustart fragt die Krabbe, ob sie zurück soll. Leer nach "Lobby verlassen".</summary>
+    public string LastLobbyCode { get; set; } = "";
+    public string LastLobbyServer { get; set; } = "";
+    public DateTime LastLobbyAt { get; set; }
     /// <summary>Bildschirm-Pixel pro Sprite-Pixel: 3 = klein, 5 = mittel, 7 = groß.</summary>
     public int Scale { get; set; } = 5;
     public bool Walking { get; set; } = true;
