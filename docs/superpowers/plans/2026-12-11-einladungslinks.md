@@ -4,8 +4,10 @@
 
 ## Stand
 - Zweig `claude/objective-ptolemy-2283d9`. Enthält das unveröffentlichte Auto-Update (Merge `d0a5e24`). Design: `6f66e25`.
-- Task 1 (`f38d0ae`) und Task 2 (`383715f`) sind fertig, alle Tests und Server-Skripte grün. Offene Review-Punkte: Link-Seite noch nicht im Browser angesehen.
-- Pausiert nur wegen des Nutzungslimits. Nächster Schritt: Task 3.
+- Task 1 (`f38d0ae`), 2 (`383715f`), 3 (`cdf2f59`) und 4 (`70c6b5a`) sind fertig und getestet: `tests/InviteTests.cs`, die Server-Skripte, `ClaudePet/link-test.ps1`, `ClaudePet/lobby-back-test.ps1` (beide brauchen Debug-Builds von App und Server).
+- Offen: Link-Seite noch nicht im Browser angesehen; Browser-Klick mit Release-Build (Registry) ungetestet; „Beenden“ und „Lobby verlassen“ nicht per Klick geprüft.
+- Fabian fragen: Klickt ein neuer Nutzer den Link während des ersten Rundgangs an, endet der (so im Spec) und die Farbwahl kommt nie wieder. Ist das ok?
+- Pausiert nur wegen des Nutzungslimits. Nächster Schritt: Task 5.
 - Ausführung: selbst in der Sitzung (superpowers:executing-plans), ein Commit je Task.
 
 ## Regeln
@@ -30,11 +32,11 @@
   - `app.MapGet("/j/{code}", …)` neben `MapGet("/")` (Zeile 18), feste Seite im Krabben-Stil, Knopf-Ziel per JS `"claudepet:" + location.href`.
   - `Limits.EmptyLobbySeconds = 86400`; in `LeaveAsync` (Zeile 406) bei leerer Lobby immer `EmptySince` setzen, nie sofort löschen.
   - Neues Skript `ClaudePet.Server/invite-test.ps1`: erstellen, `leave`, neu beitreten klappt; `/j/K7M3QX` liefert HTML. `chat-test.ps1`, `limits-test.ps1`, `rejoin-test.ps1` bleiben grün.
-- [ ] **3. Link öffnet die Krabbe** — neu `ClaudePet/Net/LinkHandler.cs` (`Register(exePath)`, `TrySend(profile, link)`, `Listen(profile, onLink)`; Pipe `ClaudePet-link-<profil|default>`, `PipeOptions.CurrentUserOnly`), `Program.cs`, `LocalPetWindow.cs` (`OpenInvite(string link)`)
+- [x] **3. Link öffnet die Krabbe** — neu `ClaudePet/Net/LinkHandler.cs` (`Register(exePath)`, `TrySend(profile, link)`, `Listen(profile, onLink)`; Pipe `ClaudePet-link-<profil|default>`, `PipeOptions.CurrentUserOnly`), `Program.cs`, `LocalPetWindow.cs` (`OpenInvite(string link)`)
   - Frage über `ShowChoice` (`PetWindow.cs:414`). Vorrang vor Rundgang (`EndTour`, `LocalPetWindow.cs:509`) und Verstecken.
   - Test: lokaler Server, `--profile 2` plus Link als Argument, einmal kalt, einmal bei laufender Instanz.
-- [ ] **4. Zurück in die Lobby** — `AppSettings.cs` (`LastLobbyCode`, `LastLobbyServer`, `LastLobbyAt`), `LobbySession.cs` (bei `Joined` merken; `LeaveAsync(bool forget = true)`; bei `Protocol.UnknownCodeText` vergessen), `LocalPetWindow.cs` (`QuitAsync`, Zeile 940, mit `forget: false`; Frage beim Start)
-- [ ] **5. Menü und Fenster** — `LocalPetWindow.cs` (`BuildMenuModel` 781, `LobbyMenu` 843, `CopyInvite` 859 → `InviteFriends()`; `WatchClipboard` 356–387 löschen), `LobbyWindow.cs` (Ohne-Lobby-Teil und Code-Block ersetzen, Verlassen mit einem Klick), neu `Windows/ServerWindow.cs`, `Invite.cs` (`FromClipboard` nur noch für „Link einfügen“)
+- [x] **4. Zurück in die Lobby** — `AppSettings.cs` (`LastLobbyCode`, `LastLobbyServer`, `LastLobbyAt`), `LobbySession.cs` (bei `Joined` merken; `LeaveAsync(bool forget = true)`; bei `Protocol.UnknownCodeText` vergessen), `LocalPetWindow.cs` (`QuitAsync`, Zeile 940, mit `forget: false`; Frage beim Start)
+- [ ] **5. Menü und Fenster** (`WatchClipboard` ist schon weg; `LobbyWindow.OfferInvite` und `_offeredInvite` sind der Weg einer Einladung ins Fenster, beim Umbau behalten und die beiden Tests anpassen; „Freunde einladen“ nutzt `LastLobbyCode`) — `LocalPetWindow.cs` (`BuildMenuModel` 781, `LobbyMenu` 843, `CopyInvite` 859 → `InviteFriends()`; `WatchClipboard` 356–387 löschen), `LobbyWindow.cs` (Ohne-Lobby-Teil und Code-Block ersetzen, Verlassen mit einem Klick), neu `Windows/ServerWindow.cs`, `Invite.cs` (`FromClipboard` nur noch für „Link einfügen“)
   - Menüpunkt „Lobby …“ behalten: der Rundgang verweist darauf (`LocalPetWindow.cs:549`, `:559`).
   - Fenster per Screenshot prüfen (ohne Lobby, erster Besuch, in der Lobby allein und zu zweit).
 - [ ] **6. Texte und Gesamttest** — `README.md` (Zeilen um 54–61, 73, 91–101, 151; dort stehen auch noch „2 Minuten“), `Windows/HelpWindow.cs:94`; alle Tests und Skripte; `ClaudePet/update-test.ps1` einmal. Fabian den Browser-Klick mit einem Release-Build testen lassen.
