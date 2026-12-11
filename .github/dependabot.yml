@@ -1,0 +1,17 @@
+# Einmal im Monat ein PR je Paketart mit allen Updates; die CI prüft ihn, gemergt wird von Hand.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      alle:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      alle:
+        patterns: ["*"]
