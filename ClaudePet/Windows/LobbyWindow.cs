@@ -610,7 +610,8 @@ public sealed class LobbyWindow : Window
     /// </summary>
     private void PrefillFromClipboard(bool focus)
     {
-        if (_session.InLobby) return;
+        // Die Einladung aus einem Link geht der Zwischenablage vor: dort kann noch eine ältere liegen.
+        if (_session.InLobby || (_fromLink != null && _codeInput.Text == _fromLink)) return;
         bool fieldIsMine = _codeInput.Text.Length > 0 && _codeInput.Text != _prefilled;
         string? invite = fieldIsMine ? null : InviteOnClipboard();
         bool fresh = invite != null && invite != _codeInput.Text;
@@ -632,6 +633,23 @@ public sealed class LobbyWindow : Window
         _noInvite.Visibility = known || inviteInField ? Visibility.Collapsed : Visibility.Visible; // liegt schon eine im Feld, ist die Frage beantwortet
         ArrangeOut(inviteFirst: inviteInField || !known, known);
         if (fresh && focus) _joinBtn.Focus();
+    }
+
+    private string? _fromLink;
+
+    /// <summary>Einladung aus einem angeklickten Link: steht im Feld, es fehlt nur noch der Name und „Beitreten“.</summary>
+    public void OfferInvite(string link)
+    {
+        var (code, server) = Invite.Parse(link);
+        if (_session.InLobby || server == null) return;
+        _prefilled = _fromLink = _codeInput.Text = Invite.Token(code, server);
+        _joinNote.Text = "Einladung aus dem Link eingefügt.";
+        Mark(_joinNote, error: false);
+        _joinNote.Visibility = Visibility.Visible;
+        _noInvite.Visibility = Visibility.Collapsed;
+        ArrangeOut(inviteFirst: true, ServerKnown);
+        SyncJoinEmphasis();
+        _joinBtn.Focus();
     }
 
     private string? InviteOnClipboard()

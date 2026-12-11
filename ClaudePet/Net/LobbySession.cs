@@ -438,6 +438,8 @@ public sealed class LobbySession
                             ? "Deine Lobby gibt es nicht mehr: der Server hat sie nach dem Verbindungsabbruch geschlossen. Erstelle eine neue."
                             : "Die Lobby gibt es nicht mehr. Frag deinen Gastgeber nach einer neuen Einladung.";
                 }
+                else if (text == Protocol.UnknownCodeText)
+                    text = "Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.";
                 ReportError(text);
                 break;
         }

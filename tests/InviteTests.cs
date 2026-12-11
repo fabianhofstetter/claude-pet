@@ -27,6 +27,7 @@ Check("in spitzen Klammern", Reads($"<{Link}>", Wss));
 Check("Schraegstrich am Ende", Reads(Link + "/", Wss));
 Check("claudepet:-Aufruf", Reads("claudepet:" + Link, Wss));
 Check("die kopierte Einladung", Reads(Invite.Format("K7M3QX", Wss), Wss));
+Check("gekuerzt bleibt sie lesbar", Reads(Invite.Compact(Invite.Format("K7M3QX", Wss)), Wss));
 Check("altes Format", Reads("K7M3QX@wss://h:8443/ws", Wss));
 Check("Zwischenablage erkennt den Link", Invite.LooksLikeInvite(Link, serverKnown: false));
 

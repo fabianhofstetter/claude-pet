@@ -329,7 +329,6 @@ public sealed partial class LocalPetWindow : PetWindow
 
         UpdateTour(now);
         UpdateCounter(now);
-        WatchClipboard(now);
         WatchUpdate(now);
         if (_helpBadge != null)
         {
@@ -353,37 +352,49 @@ public sealed partial class LocalPetWindow : PetWindow
         }
     }
 
-    // ---------- Einladung in der Zwischenablage ----------
+    // ---------- Einladung über einen Link ----------
 
-    private uint _clipVersion;
-    private double _nextClipCheck = Now + 5; // nicht mitten in den Start: die Krabbe soll erst da sein
+    private string? _offeredInvite; // solange die Frage offen ist: ohne Maus beantwortet man sie im Lobby-Fenster
 
     /// <summary>
-    /// Kopiert jemand eine Einladung, fragt die Krabbe, ob sie beitreten soll. Geprüft wird alle 1,5 s nur der Zähler der Zwischenablage;
-    /// den Inhalt liest die App erst, wenn sich etwas geändert hat, und nur, um das Muster zu prüfen (siehe <see cref="Invite.FromClipboard"/>).
+    /// Jemand hat einen Einladungslink angeklickt: die Krabbe fragt, bevor sie beitritt. Der Text ist fremde Eingabe,
+    /// jede Webseite kann claudepet: aufrufen; deshalb steht ein anderer als der eigene Server in der Frage.
     /// </summary>
-    private void WatchClipboard(double now)
+    public void OpenInvite(string link)
     {
-        if (now < _nextClipCheck) return;
-        _nextClipCheck = now + 1.5;
-        uint version = Native.ClipboardVersion();
-        if (version == _clipVersion) return;
-        if (_session.InLobby) { _clipVersion = version; return; } // die eigene Einladung ("kopieren") ist keine Frage wert
-        // Gerade ungelegen (Rundgang, offene Frage, Menü, versteckt, in der Luft, Update): beim nächsten Takt nochmal, die Einladung läuft nicht weg.
-        if (_updating || _session.Busy || _tour != Tour.Off || _typingUndecided || BubbleHoldsPet || !IsVisible || Crab.ContextMenu.IsOpen
-            || _state is State.Held or State.Falling) return;
-        _clipVersion = version;
-        var invite = Invite.FromClipboard(serverKnown: !string.IsNullOrWhiteSpace(_settings.ServerUrl));
-        if (invite == null) return;
-        var (code, server) = Invite.Parse(invite);
+        if (_updating || _settings.Frozen) return;
+        var (code, server) = Invite.Parse(link);
+        if (server == null || code.Length != ClaudePet.Shared.Protocol.CodeLength) return;
+        if (!IsVisible) ToggleHidden();
+        if (_tour != Tour.Off) EndTour(); // zuerst: sonst verdrängt der nächste Hinweis die Frage
         Interact();
-        ShowChoice("In der Zwischenablage liegt eine Einladung. Lobby beitreten?", "Beitreten", "Nein danke", answer =>
+        bool otherServer = !string.IsNullOrWhiteSpace(_settings.ServerUrl) && !string.Equals(server, _settings.ServerUrl.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (_session.InLobby && _session.Code == code && !otherServer)
         {
-            if (answer != true || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
-            // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen: das Lobby-Fenster hat das Feld offen und die Einladung schon drin.
-            if (!_settings.NameChosen) OpenLobbyWindow();
-            else _ = _session.JoinAsync(code, server);
+            ShowBubble("Du bist schon drin.", 4, BubbleLevel.Important);
+            return;
+        }
+        var from = otherServer ? $" (Server: {Invite.HostOf(server)})" : "";
+        var what = _session.InLobby ? "Lobby wechseln?" : "Lobby beitreten?";
+        ShowChoice($"Du bist eingeladen{from}. {what}", "Beitreten", "Nein danke", answer =>
+        {
+            _offeredInvite = null;
+            if (answer != true || _updating || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
+            // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen.
+            if (!_settings.NameChosen)
+            {
+                OpenLobbyWindow();
+                _lobbyWindow?.OfferInvite(link);
+            }
+            else _ = JoinInviteAsync(code, server);
         }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Beitreten.");
+        _offeredInvite = link; // erst danach: eine ältere offene Frage räumt beim Verdrängen ihren eigenen Merker ab
+    }
+
+    private async Task JoinInviteAsync(string code, string server)
+    {
+        if (_session.InLobby) await _session.LeaveAsync(); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
+        await _session.JoinAsync(code, server);
     }
 
     private string AnimName => _state switch
@@ -992,10 +1003,13 @@ public sealed partial class LocalPetWindow : PetWindow
         {
             if (_lobbyWindow.WindowState == WindowState.Minimized) _lobbyWindow.WindowState = WindowState.Normal;
             _lobbyWindow.Activate();
-            return;
         }
-        _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); });
-        Native.ShowCentered(_lobbyWindow, Monitor);
-        _lobbyWindow.Activate();
+        else
+        {
+            _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); });
+            Native.ShowCentered(_lobbyWindow, Monitor);
+            _lobbyWindow.Activate();
+        }
+        if (_offeredInvite != null) _lobbyWindow.OfferInvite(_offeredInvite);
     }
 }
