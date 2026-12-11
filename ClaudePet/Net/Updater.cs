@@ -133,7 +133,12 @@ public static class Updater
         catch
         {
             // wie beim Download: scheitert auch das Zurückbenennen, zählt trotzdem der erste Fehler
-            try { File.Move(old, exePath, overwrite: true); } catch { }
+            try
+            {
+                if (File.Exists(exePath)) File.Move(exePath, newPath, overwrite: true); // umbenennen geht auch, solange sie läuft
+                File.Move(old, exePath);
+            }
+            catch { }
             throw;
         }
     }

@@ -18,23 +18,14 @@ public static class Program
 
         // Nur eine Krabbe pro Profil: ein zweiter Start würde sonst ein zweites Tray-Symbol und einen zweiten Tastatur-Hook anlegen.
         using var single = new Mutex(true, "ClaudePet-" + (profile.Length == 0 ? "default" : profile), out bool first);
-        if (args.Contains("--updated"))
-        {
-            // Erst melden, dann warten: die alte beendet sich erst, wenn sie die Meldung sieht.
-            Updater.SignalReady(profile);
-            if (!first)
-            {
-                try { first = single.WaitOne(TimeSpan.FromSeconds(30)); }
-                catch (AbandonedMutexException) { first = true; } // die alte ist weg, ohne freizugeben
-            }
-        }
-        if (!first)
+        // Nach einem Update läuft die alte noch und hält den Mutex: dann wird unten gewartet, nicht abgebrochen.
+        bool updated = args.Contains("--updated");
+        if (!first && !updated)
         {
             MessageBox.Show("Claude Pet läuft schon. Die Krabbe wohnt über der Taskleiste, und im Symbol neben der Uhr (ggf. unter ^) findest du sie auch.",
                 "Claude Pet", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        Updater.DeleteLeftovers(Environment.ProcessPath!);
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.DispatcherUnhandledException += (_, e) =>
@@ -52,6 +43,18 @@ public static class Program
         var session = new LobbySession(settings);
         var pet = new LocalPetWindow(settings, session);
         pet.Show();
+        if (updated)
+        {
+            // Erst jetzt melden: stürzt die neue Version bis hierher ab, holt die alte ihre exe zurück.
+            Updater.SignalReady(profile);
+            if (!first)
+            {
+                // Ohne Zeitgrenze: solange die alte hängt, ist sie die Krabbe; ist sie weg, übernimmt diese.
+                try { single.WaitOne(); }
+                catch (AbandonedMutexException) { } // die alte ist weg, ohne freizugeben: der Mutex gehört jetzt uns
+            }
+        }
+        Updater.DeleteLeftovers(Environment.ProcessPath!);
         // "--join CODE@ws://…" tritt gleich bei (für Lasttests, siehe bench.ps1).
         int join = Array.IndexOf(args, "--join");
         if (join >= 0 && join + 1 < args.Length)

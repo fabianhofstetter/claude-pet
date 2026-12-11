@@ -84,6 +84,12 @@ Check("Start scheitert: alte exe wieder da", File.ReadAllText(exe) == "alt");
 Reset();
 File.Delete(fresh);
 Check("neue Datei fehlt: alte exe bleibt", await Throws(() => { Updater.Swap(exe, fresh, () => { }); return Task.CompletedTask; }) && File.ReadAllText(exe) == "alt");
+// Die neue läuft noch oder ein Virenscanner hält sie: überschreiben geht dann nicht, beiseite schieben schon
+Reset();
+FileStream? held = null;
+var failed = await Throws(() => { Updater.Swap(exe, fresh, () => { held = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); throw new Exception("haengt"); }); return Task.CompletedTask; });
+Check("neue noch offen: alte exe trotzdem wieder da", failed && File.ReadAllText(exe) == "alt");
+held?.Dispose();
 Reset();
 Updater.DeleteLeftovers(exe);
 Check("Reste weg", File.Exists(exe) && !File.Exists(fresh) && !File.Exists(exe + ".old"));
