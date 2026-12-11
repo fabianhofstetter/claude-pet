@@ -9,11 +9,19 @@ public sealed partial class LocalPetWindow
     private UpdateInfo? _update;      // gefunden, noch nicht installiert
     private Version? _askedVersion;   // je Version fragt sie nur einmal pro Lauf, danach steht sie nur im Menü
     private bool _updating;
+    private bool _updateFailed;       // noch nicht gesagt
+    private Action<bool?>? _updateQuestion;
     private double _nextUpdateCheck = Now + 5; // nicht mitten in den Start
 
     /// <summary>Einmal pro Takt: kurz nach dem Start und dann täglich nachsehen, und bei einem Fund fragen, sobald es passt.</summary>
     private void WatchUpdate(double now)
     {
+        // Erst wenn keine Frage offen ist: sie würde die Meldung verschlucken.
+        if (_updateFailed && !Asking && IsVisible)
+        {
+            _updateFailed = false;
+            ShowBubble("Das Update hat nicht geklappt. Im Menü kannst du es nochmal versuchen.", 8, BubbleLevel.Important);
+        }
         if (!Updater.Enabled || !_settings.CheckUpdates) return;
         if (now >= _nextUpdateCheck)
         {
@@ -26,8 +34,8 @@ public sealed partial class LocalPetWindow
             || _pressed || _state is State.Held or State.Falling) return;
         _askedVersion = update.Version;
         Interact();
-        ShowChoice($"Version {update.Version} ist da. Jetzt aktualisieren?", "Ja", "Später",
-            answer => { if (answer == true) _ = UpdateAsync(); },
+        _updateQuestion = answer => { if (answer == true) _ = UpdateAsync(); };
+        ShowChoice($"Version {update.Version} ist da. Jetzt aktualisieren?", "Ja", "Später", _updateQuestion,
             spoken: $"Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Update auf {update.Version}.");
     }
 
@@ -43,14 +51,25 @@ public sealed partial class LocalPetWindow
         _settings.CheckUpdates = on;
         _settings.Save();
         if (on) _nextUpdateCheck = Now;
-        else _update = null;
+        else
+        {
+            _update = null;
+            DismissUpdateQuestion(); // "Ja" täte jetzt nichts mehr
+        }
+    }
+
+    /// <summary>Nur die Update-Frage: eine andere (Rundgang, Einladung) wartet weiter auf ihre Antwort.</summary>
+    private void DismissUpdateQuestion()
+    {
+        if (_updateQuestion != null) DismissChoice(_updateQuestion);
     }
 
     private async Task UpdateAsync()
     {
         if (_updating || _update is not { } update) return;
         _updating = true;
-        DismissChoice(); // über das Menü gestartet: die Frage ist beantwortet und stünde sonst über dem Fortschritt
+        _updateFailed = false;
+        DismissUpdateQuestion(); // über das Menü gestartet: die Frage ist beantwortet und stünde sonst über dem Fortschritt
         try
         {
             var exe = Environment.ProcessPath!;
@@ -76,7 +95,7 @@ public sealed partial class LocalPetWindow
             _settings.Frozen = false; // diese Instanz bleibt die Krabbe
             _settings.Save();
             Program.LogError(e);
-            ShowBubble("Das Update hat nicht geklappt. Im Menü kannst du es nochmal versuchen.", 8, BubbleLevel.Important);
+            _updateFailed = true; // sagt WatchUpdate
         }
     }
 

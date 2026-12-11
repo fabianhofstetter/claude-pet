@@ -369,8 +369,8 @@ public sealed partial class LocalPetWindow : PetWindow
         uint version = Native.ClipboardVersion();
         if (version == _clipVersion) return;
         if (_session.InLobby) { _clipVersion = version; return; } // die eigene Einladung ("kopieren") ist keine Frage wert
-        // Gerade ungelegen (Rundgang, offene Frage, Menü, versteckt, in der Luft): beim nächsten Takt nochmal, die Einladung läuft nicht weg.
-        if (_session.Busy || _tour != Tour.Off || _typingUndecided || BubbleHoldsPet || !IsVisible || Crab.ContextMenu.IsOpen
+        // Gerade ungelegen (Rundgang, offene Frage, Menü, versteckt, in der Luft, Update): beim nächsten Takt nochmal, die Einladung läuft nicht weg.
+        if (_updating || _session.Busy || _tour != Tour.Off || _typingUndecided || BubbleHoldsPet || !IsVisible || Crab.ContextMenu.IsOpen
             || _state is State.Held or State.Falling) return;
         _clipVersion = version;
         var invite = Invite.FromClipboard(serverKnown: !string.IsNullOrWhiteSpace(_settings.ServerUrl));
@@ -379,7 +379,7 @@ public sealed partial class LocalPetWindow : PetWindow
         Interact();
         ShowChoice("In der Zwischenablage liegt eine Einladung. Lobby beitreten?", "Beitreten", "Nein danke", answer =>
         {
-            if (answer != true) return;
+            if (answer != true || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
             // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen: das Lobby-Fenster hat das Feld offen und die Einladung schon drin.
             if (!_settings.NameChosen) OpenLobbyWindow();
             else _ = _session.JoinAsync(code, server);
@@ -780,6 +780,10 @@ public sealed partial class LocalPetWindow : PetWindow
     /// </summary>
     private List<MenuEntry> BuildMenuModel()
     {
+        var loading = MenuEntry.Item("Lade Update …", () => { }, enabled: false);
+        // Während die neue Instanz startet, geht nichts: Verlassen löschte die Lobby, Beenden nähme das Zurückrollen mit.
+        if (_settings.Frozen) return new() { loading };
+
         var items = new List<MenuEntry>
         {
             MenuEntry.Item(IsVisible ? "_Verstecken (30 Min.)" : "Krabbe wieder _zeigen", ToggleHidden),
@@ -827,7 +831,7 @@ public sealed partial class LocalPetWindow : PetWindow
         items.Add(MenuEntry.Separator());
         items.Add(MenuEntry.Item("_Beenden", () => _ = QuitAsync()));
 
-        if (_updating) items.Insert(0, MenuEntry.Item("Lade Update …", () => { }, enabled: false));
+        if (_updating) items.Insert(0, loading);
         else if (_update is { } update) items.Insert(0, MenuEntry.Item($"_Update auf {update.Version}", () => _ = UpdateAsync()));
         return items;
     }
@@ -935,6 +939,7 @@ public sealed partial class LocalPetWindow : PetWindow
 
     private async Task QuitAsync()
     {
+        if (_settings.Frozen) return; // ein Menü, das beim Start der neuen Instanz schon offen war
         await _session.LeaveAsync();
         Application.Current.Shutdown();
     }
@@ -981,6 +986,7 @@ public sealed partial class LocalPetWindow : PetWindow
 
     private void OpenLobbyWindow()
     {
+        if (_settings.Frozen) return; // dort könnte man die Lobby verlassen, die die neue Instanz gleich wieder betritt
         Interact();
         if (_lobbyWindow is { IsLoaded: true })
         {

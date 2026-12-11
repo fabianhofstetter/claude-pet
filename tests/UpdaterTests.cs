@@ -28,6 +28,8 @@ Check("ohne ClaudePet.exe nicht", Updater.Parse(Json("v0.7.0", asset: "x.zip"), 
 Check("ohne Pruefsumme nicht", Updater.Parse(Json("v0.7.0", digest: false), v6, false) == null);
 Check("fremder Server nicht", Updater.Parse(Json("v0.7.0", url: "https://example.com/ClaudePet.exe"), v6, false) == null);
 Check("localhost nicht bei GitHub-Antwort", Updater.Parse(Json("v0.7.0", url: Local), v6, false) == null);
+Check("GitHub nur mit https", Updater.Parse(Json("v0.7.0", url: Gh.Replace("https:", "http:")), v6, false) == null);
+Check("bei lokaler Testadresse nur der eigene Rechner", Updater.Parse(Json("v0.7.0"), v6, true) == null);
 Check("localhost bei lokaler Testadresse", Updater.Parse(Json("v0.7.0", url: Local), v6, true) != null);
 foreach (var junk in new[] { "", "{}", "[]", "<html>", "{\"tag_name\":5}", "{\"tag_name\":\"v9.0.0\",\"assets\":[{}]}" })
     Check($"Unsinn ergibt null: {junk}", Updater.Parse(junk, v6, false) == null);
@@ -90,6 +92,17 @@ FileStream? held = null;
 var failed = await Throws(() => { Updater.Swap(exe, fresh, () => { held = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); throw new Exception("haengt"); }); return Task.CompletedTask; });
 Check("neue noch offen: alte exe trotzdem wieder da", failed && File.ReadAllText(exe) == "alt");
 held?.Dispose();
+// Ein Virenscanner hält die neue kurz fest, ohne Umbenennen zu erlauben: das Zurückholen muss es nochmal versuchen
+Reset();
+var released = Task.CompletedTask;
+failed = await Throws(() => { Updater.Swap(exe, fresh, () =>
+{
+    var scanner = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+    released = Task.Run(async () => { await Task.Delay(1000); scanner.Dispose(); });
+    throw new Exception("gesperrt");
+}); return Task.CompletedTask; });
+await released;
+Check("neue kurz gesperrt: alte exe danach wieder da", failed && File.ReadAllText(exe) == "alt");
 Reset();
 Updater.DeleteLeftovers(exe);
 Check("Reste weg", File.Exists(exe) && !File.Exists(fresh) && !File.Exists(exe + ".old"));

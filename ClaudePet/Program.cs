@@ -17,6 +17,7 @@ public static class Program
         if (idx >= 0 && idx + 1 < args.Length) profile = args[idx + 1];
 
         // Nur eine Krabbe pro Profil: ein zweiter Start würde sonst ein zweites Tray-Symbol und einen zweiten Tastatur-Hook anlegen.
+        // Den Namen nie ändern: beim Update warten alte und neue Version über ihn aufeinander (siehe Updater.ReadyName).
         using var single = new Mutex(true, "ClaudePet-" + (profile.Length == 0 ? "default" : profile), out bool first);
         // Nach einem Update läuft die alte noch und hält den Mutex: dann wird unten gewartet, nicht abgebrochen.
         bool updated = args.Contains("--updated");

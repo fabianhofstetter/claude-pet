@@ -355,6 +355,9 @@ public class PetWindow : Window
     /// </summary>
     protected bool BubbleHoldsPet => BubbleBusy && _bubbleLevel >= BubbleLevel.Important;
 
+    /// <summary>Eine Frage wartet auf Antwort: bis dahin verschluckt sie jede andere Blase.</summary>
+    protected bool Asking => _choice != null;
+
     /// <summary>
     /// Zeigt eine Sprechblase. Eine niedrigere Stufe verdrängt keine höhere, die noch zu sehen ist
     /// (der Tipp-Zähler überschreibt also weder Rundgang noch Fehler). Längere Texte bleiben länger stehen.
@@ -500,9 +503,10 @@ public class PetWindow : Window
     }
 
     /// <summary>Schließt eine offene Frage, weil sie anderswo beantwortet wurde (Menü): ohne sie als unbeantwortet zu melden.</summary>
-    public void DismissChoice()
+    /// <param name="only">Nur schließen, wenn gerade genau diese Frage offen ist.</param>
+    public void DismissChoice(Action<bool?>? only = null)
     {
-        if (_choice == null) return;
+        if (_choice == null || (only != null && _choice != only)) return;
         _choice = null;
         HideBubble();
     }

@@ -132,13 +132,17 @@ public static class Updater
         }
         catch
         {
-            // wie beim Download: scheitert auch das Zurückbenennen, zählt trotzdem der erste Fehler
-            try
+            // Ein Virenscanner hält die neue manchmal kurz fest: dann ein paar Sekunden lang nochmal.
+            for (int attempt = 0; attempt < 10; attempt++)
             {
-                if (File.Exists(exePath)) File.Move(exePath, newPath, overwrite: true); // umbenennen geht auch, solange sie läuft
-                File.Move(old, exePath);
+                try
+                {
+                    if (File.Exists(exePath)) File.Move(exePath, newPath, overwrite: true); // umbenennen geht auch, solange sie läuft
+                    File.Move(old, exePath);
+                    break;
+                }
+                catch { Thread.Sleep(300); } // wie beim Download: auch wenn es nie klappt, zählt der erste Fehler
             }
-            catch { }
             throw;
         }
     }
@@ -175,6 +179,7 @@ public static class Updater
             try { File.Delete(path); } catch { } // noch gesperrt: dann beim nächsten Start
     }
 
+    // Nie ändern: Version N startet N+1. Dieser Name, der Mutex (Program.cs) und --updated, --profile, --join, --rejoin müssen bleiben, sonst kann keine alte Installation mehr updaten.
     private static string ReadyName(string profile) => "ClaudePet-ready-" + (profile.Length == 0 ? "default" : profile);
 
     private static bool IsLocal(string? url) =>
