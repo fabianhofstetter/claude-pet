@@ -4,18 +4,33 @@ using ClaudePet.Shared;
 namespace ClaudePet.Net;
 
 /// <summary>
-/// Die Einladung ist ein Satz zum Weiterschicken: wohin man gehen soll, wo es die App gibt und in der letzten Zeile der kurze Text
-/// "K7M3QX@wss://dein-server/ws" (Code plus Server). Beim Einfügen findet die App diesen Text auch mitten in einer Nachricht;
-/// wer nur den Code hat, kommt ohne Server-Adresse nicht in die Lobby.
-/// Ältere App-Versionen verstehen nur den kurzen Text allein: wer sie noch hat, kopiert die letzte Zeile.
+/// Die Einladung ist ein Link zum Anklicken: https://dein-server/j/K7M3QX. Aus ihm folgt die Server-Adresse (wss://dein-server/ws).
+/// Beim Einfügen findet die App ihn auch mitten in einer Nachricht, ebenso das alte "K7M3QX@wss://dein-server/ws".
 /// </summary>
 public static class Invite
 {
-    public const string DownloadUrl = "https://github.com/fabianhofstetter/claude-pet/releases/latest";
-
     // Der Code steht nicht mitten in einem Wort; die Adresse reicht bis zum nächsten Leerzeichen (Satzzeichen am Ende gehören nicht dazu).
     private static readonly Regex InText = new(
         $@"(?<![A-Za-z0-9])([{Protocol.CodeAlphabet}]{{{Protocol.CodeLength}}})@((?i:wss?)://\S+)", RegexOptions.CultureInvariant);
+
+    // http(s)://host[:port][/pfad]/j/CODE; "?" und "#" gehören nicht davor, danach geht der Pfad nicht weiter.
+    private static readonly Regex LinkInText = new(
+        $@"((?i:https?))://([^\s<>""?#]+?)/j/([{Protocol.CodeAlphabet}]{{{Protocol.CodeLength}}})(?![A-Za-z0-9]|/[A-Za-z0-9])", RegexOptions.CultureInvariant);
+
+    /// <summary>Der Link zum Anklicken. null, wenn die Server-Adresse nicht auf /ws endet: dann lässt sie sich nicht zurückrechnen.</summary>
+    public static string? Link(string code, string? serverUrl)
+    {
+        if (!Uri.TryCreate((serverUrl ?? "").Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss")) return null;
+        if (!uri.AbsolutePath.EndsWith("/ws", StringComparison.Ordinal)) return null;
+        return $"{(uri.Scheme == "wss" ? "https" : "http")}://{uri.Authority}{uri.AbsolutePath[..^3]}/j/{code}";
+    }
+
+    /// <summary>
+    /// Ruft Windows die App über claudepet: auf, ist das fremde Eingabe: dann zählt nur dieses eine Argument,
+    /// damit ein präparierter Link nichts wie "--join" unterschieben kann.
+    /// </summary>
+    public static string[] SafeArgs(string[] args) =>
+        args.Length > 0 && args[0].StartsWith("claudepet:", StringComparison.OrdinalIgnoreCase) ? [args[0]] : args;
 
     /// <summary>Der kurze Text: Code, mit Server-Adresse dahinter, wenn eine bekannt ist.</summary>
     public static string Token(string code, string? serverUrl)
@@ -26,8 +41,7 @@ public static class Invite
 
     /// <summary>Der Text, den "Einladung kopieren" in die Zwischenablage legt.</summary>
     public static string Format(string code, string? serverUrl) =>
-        $"Komm in meine Claude-Pet-Lobby! Die App gibt es hier: {DownloadUrl}{Environment.NewLine}" +
-        $"Dann Rechtsklick auf die Krabbe, Lobby, und dies einfügen:{Environment.NewLine}{Token(code, serverUrl)}";
+        $"Komm in meine Claude-Pet-Lobby: {Link(code, serverUrl) ?? Token(code, serverUrl)}";
 
     /// <summary>true, wenn die Adresse auf den eigenen Rechner zeigt (localhost, 127.0.0.1, ::1): Freunde erreichen darüber nichts.</summary>
     public static bool IsLocalOnly(string? serverUrl) =>
@@ -80,10 +94,16 @@ public static class Invite
 
     private static string LastLine(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
 
-    /// <summary>Zerlegt Eingaben wie "K7M3QX", "K7M3QX@wss://…" oder eine ganze Nachricht mit dem kurzen Text darin. Server ist null, wenn keine (gültige) Adresse dabei ist.</summary>
+    /// <summary>Zerlegt Eingaben wie "K7M3QX", "K7M3QX@wss://…", einen Link oder eine ganze Nachricht mit einem davon darin. Server ist null, wenn keine (gültige) Adresse dabei ist.</summary>
     public static (string Code, string? Server) Parse(string text)
     {
         text = (text ?? "").Trim();
+        var link = LinkInText.Match(text);
+        if (link.Success && Uri.TryCreate("https://" + link.Groups[2].Value, UriKind.Absolute, out var page) && page.UserInfo.Length == 0)
+        {
+            var scheme = link.Groups[1].Value.Equals("https", StringComparison.OrdinalIgnoreCase) ? "wss" : "ws";
+            return (link.Groups[3].Value, $"{scheme}://{link.Groups[2].Value}/ws");
+        }
         var found = InText.Match(text);
         if (found.Success)
         {
