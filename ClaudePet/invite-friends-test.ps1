@@ -198,6 +198,12 @@ try {
   Check "click 'Freunde einladen' in the window" (Click "Freunde einladen")
   Start-Sleep -Seconds 2
   Check "lobby created and copied" ((Saved).LastLobbyCode.Length -eq 6 -and (Clip) -like "*/j/$((Saved).LastLobbyCode)*")
+
+  # 9. quitting keeps the lobby: "Freunde einladen" and the question after a restart lead back
+  $code = (Saved).LastLobbyCode
+  Check "click 'Beenden'" (Menu @("Beenden"))
+  Check "the app quits" ($pet.WaitForExit(5000))
+  Check "lobby is still remembered" ((Saved).LastLobbyCode -eq $code)
 }
 finally {
   Stop-Pet
