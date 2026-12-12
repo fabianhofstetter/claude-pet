@@ -379,6 +379,7 @@ public sealed partial class LocalPetWindow : PetWindow
         ShowChoice($"Du bist eingeladen{from}. {what}", "Beitreten", "Nein danke", answer =>
         {
             _offeredInvite = null;
+            if (answer == false) _lobbyWindow?.ClearInvite();
             if (answer != true || _updating || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
             // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen.
             if (!_settings.NameChosen)
@@ -846,6 +847,8 @@ public sealed partial class LocalPetWindow : PetWindow
             MenuEntry.Item(IsVisible ? "_Verstecken (30 Min.)" : "Krabbe wieder _zeigen", ToggleHidden),
             _session.InLobby ? LobbyMenu() : MenuEntry.Item("_Lobby …", OpenLobbyWindow),
         };
+        // Einladen geht ohne Umweg über das Fenster; in der Lobby steht es im Untermenü.
+        if (!_session.InLobby) items.Insert(1, MenuEntry.Item("_Freunde einladen", () => InviteFriends()));
 
         // Ein Weg zum anderen Bildschirm ohne Maus (und wenn die Krabbe hinter einem Vollbildfenster steckt).
         if (Native.Monitors().Count > 1)
@@ -882,6 +885,8 @@ public sealed partial class LocalPetWindow : PetWindow
             MenuEntry.Radio("_Mittel", _settings.Scale == 5, _ => SetScale(5)),
             MenuEntry.Radio("_Groß", _settings.Scale == 7, _ => SetScale(7))));
 
+        items.Add(MenuEntry.Item("_Eigener Server …", () => OpenServerWindow(noServer: false)));
+
         if (Updater.Enabled)
             items.Add(MenuEntry.Toggle("Nach U_pdates suchen", _settings.CheckUpdates, SetCheckUpdates));
 
@@ -894,7 +899,7 @@ public sealed partial class LocalPetWindow : PetWindow
     }
 
     /// <summary>
-    /// Alles zur Lobby in einem Untermenü. Wer eingeladen hat, will als Nächstes die Einladung verschicken: sie steht gleich unter dem Fenster.
+    /// Alles zur Lobby in einem Untermenü. Wer die Lobby erstellt hat, will als Nächstes Freunde einladen: das steht gleich unter dem Fenster.
     /// Die Emotes stehen als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
     /// </summary>
     private MenuEntry LobbyMenu()
@@ -903,7 +908,7 @@ public sealed partial class LocalPetWindow : PetWindow
         {
             MenuEntry.Item("Lobby-_Fenster …", OpenLobbyWindow),
             MenuEntry.Item("_Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }),
-            MenuEntry.Item("Einladung _kopieren", CopyInvite),
+            MenuEntry.Item("F_reunde einladen", () => InviteFriends()),
             MenuEntry.Separator(),
             MenuEntry.Heading("Emote"),
         };
@@ -913,21 +918,44 @@ public sealed partial class LocalPetWindow : PetWindow
         return MenuEntry.Group($"_Lobby ({_session.Code})", entries.ToArray());
     }
 
-    private void CopyInvite()
+    /// <summary>"Freunde einladen" aus Menü und Lobby-Fenster: Lobby herstellen und den Link kopieren.</summary>
+    /// <param name="done">Meldet, ob das Kopieren geklappt hat; ohne sagt es die Krabbe.</param>
+    private void InviteFriends(Action<bool>? done = null)
     {
-        try
+        if (_settings.Frozen) return;
+        if (!_session.InLobby)
         {
-            Clipboard.SetText(Invite.Format(_session.Code!, _settings.ServerUrl));
-            if (Invite.IsLocalOnly(_settings.ServerUrl))
-                ShowBubble("Einladung kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
-            else ShowBubble("Einladung kopiert!", 2);
+            // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen.
+            if (!_settings.NameChosen) { OpenLobbyWindow(); return; }
+            if (string.IsNullOrWhiteSpace(_settings.ServerUrl)) { OpenServerWindow(noServer: true); return; }
         }
-        catch
+        _session.GatherFriends(() =>
         {
-            // Die Zwischenablage hält gerade ein anderes Programm: sagen statt "kopiert" vorzutäuschen oder zu schweigen.
-            ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
-        }
+            bool copied = true;
+            try { Clipboard.SetText(Invite.Format(_session.Code!, _session.Server)); }
+            catch { copied = false; } // ein anderes Programm hält die Zwischenablage
+            if (done != null) done(copied);
+            // Sagen statt "kopiert" vorzutäuschen oder zu schweigen.
+            else if (!copied) ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
+            else if (Invite.IsLocalOnly(_session.Server))
+                ShowBubble("Link kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
+            else ShowBubble("Link kopiert!", 2);
+        });
     }
+
+    private void OpenServerWindow(bool noServer)
+    {
+        if (_settings.Frozen) return;
+        Interact();
+        if (_serverWindow is not { IsLoaded: true })
+        {
+            _serverWindow = new ServerWindow(_settings, noServer);
+            Native.ShowCentered(_serverWindow, Monitor);
+        }
+        _serverWindow.Activate();
+    }
+
+    private ServerWindow? _serverWindow;
 
     private void BuildMenu(ContextMenu menu)
     {
@@ -1052,7 +1080,7 @@ public sealed partial class LocalPetWindow : PetWindow
         }
         else
         {
-            _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); });
+            _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); }, InviteFriends);
             Native.ShowCentered(_lobbyWindow, Monitor);
             _lobbyWindow.Activate();
         }

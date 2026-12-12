@@ -14,7 +14,7 @@ public sealed class AppSettings
     public string Color { get; set; } = "orange";
     /// <summary>Zubehör der Krabbe (hut, brille, schleife); null = keins.</summary>
     public string? Hat { get; set; }
-    /// <summary>true, sobald der Name beim Erstellen oder Beitreten bestätigt wurde: bis dahin steht das Namensfeld im Lobby-Fenster offen.</summary>
+    /// <summary>true, sobald der Name beim Einladen oder Beitreten bestätigt wurde: bis dahin steht das Namensfeld im Lobby-Fenster offen.</summary>
     public bool NameChosen { get; set; }
     /// <summary>
     /// Lobby-Server. Bewusst ohne Voreinstellung: die Adresse kommt mit der ersten Einladung (Code@Adresse) und bleibt dann gespeichert.
@@ -36,8 +36,6 @@ public sealed class AppSettings
     public bool ShowCounter { get; set; } = true;
     /// <summary>Freunde in der Lobby sehen, wann man tippt. Standard aus: sonst verrät die Krabbe die eigene Tipp-Aktivität.</summary>
     public bool ShareTyping { get; set; }
-    /// <summary>Neue Lobbys stehen in der Liste offener Lobbys (jeder auf dem Server kann beitreten). Standard aus: der Server hat kein Login, offen heißt für Fremde.</summary>
-    public bool PublicLobby { get; set; }
     /// <summary>true, sobald der Rundgang beim ersten Start einmal durch ist (oder per Rechtsklick übersprungen wurde).</summary>
     public bool Welcomed { get; set; }
 

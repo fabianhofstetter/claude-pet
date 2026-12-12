@@ -13,7 +13,7 @@ using ClaudePet.Sprites;
 
 namespace ClaudePet.Windows;
 
-/// <summary>Kleines Fenster zum Erstellen/Beitreten einer Lobby per Einladungscode.</summary>
+/// <summary>Kleines Fenster der Lobby: Freunde einladen, einem Link beitreten, chatten.</summary>
 public sealed class LobbyWindow : Window
 {
     private static Brush Ink => Palette.InkBrush;
@@ -23,8 +23,9 @@ public sealed class LobbyWindow : Window
     private readonly AppSettings _settings;
     private readonly LobbySession _session;
     private readonly Action _colorChanged;
+    private readonly Action<Action<bool>?> _invite;
 
-    private readonly TextBox _name, _server, _codeInput, _chat;
+    private readonly TextBox _name, _chat;
     private readonly Image _preview = MakePreview();
 
     private static Image MakePreview()
@@ -43,7 +44,7 @@ public sealed class LobbyWindow : Window
     private readonly System.Windows.Documents.Run _nameRun = new() { FontWeight = FontWeights.SemiBold };
     private readonly Button _editBtn, _doneBtn;
     private readonly UIElement _title, _editTitle; // beim Bearbeiten heißt der Kopf "Deine Krabbe"
-    private readonly StackPanel _outPanel = new(), _inPanel = new(), _codeBlock = new(), _playersBlock = new(), _talkBlock = new();
+    private readonly StackPanel _outPanel = new(), _inPanel = new(), _inviteBlock = new(), _playersBlock = new(), _talkBlock = new(), _pasteBlock = new();
     private readonly StackPanel _playerList = new() { Margin = new Thickness(4) }; // Rand: der Tastaturring wird sonst vom Rollbereich abgeschnitten
     private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     private readonly StackPanel _chatLines = new() { Margin = new Thickness(4, 0, 4, 2) };
@@ -53,44 +54,33 @@ public sealed class LobbyWindow : Window
     private readonly TextBlock _chatNote = Note(), _aloneNote = Note(); // Meldungen stehen dort, wo man geklickt hat
     private readonly DispatcherTimer _noteClear = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<(string Key, Image Icon)> _emoteIcons = new();
-    private TextBlock _codeLabel = null!;
-    private Button _leaveBtn = null!;
     private Button? _selfEdit;
-    private readonly Dictionary<string, Button> _playerButtons = new(), _lobbyButtons = new();
-    private string? _playersShown, _lobbiesShown;
+    private readonly Dictionary<string, Button> _playerButtons = new();
+    private string? _playersShown;
     private bool _editing; // Name und Aussehen offen: der Rest tritt zurück
     private StackPanel _shareBlock = null!;
     private bool? _friendsHere;
     private DockPanel _whoRow = null!;
     private bool _firstVisit; // Name noch nie bestätigt: nur das Namensfeld, ohne "Du bist …"-Zeile
     private readonly TextBlock _playersHeader, _status;
-    private readonly Border _codeHost = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-    private string? _codeShown;
-    private readonly Button _createBtn, _joinBtn;
-    private Button _copyBtn = null!;
-    private const string CopyLabel = "Einladung kopieren";
+    private readonly Button _joinBtn, _newBtn, _copyBtn;
+    private const string InviteLabel = "Freunde einladen";
     private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
-    private readonly StackPanel _createBlock = new(), _joinBlock = new(), _listBlock = new(), _lobbyRows = new();
-    private readonly CheckBox _public;
-    private readonly TextBlock _joinNote, _serverNote, _inviteHint, _joinLabel, _noInvite;
-    private readonly TextBlock _publicHint;
-    private readonly DockPanel _codeLine = new();
-    private string? _prefilled; // was zuletzt aus der Zwischenablage ins Feld kam: nur das darf überschrieben werden, nie Eigenes
-    private readonly Expander _serverExpander;
+    private readonly TextBlock _outNote, _inviteHint;
+    private string? _offer; // angeklickte Einladung, die noch auf den Namen und "Beitreten" wartet
     private readonly List<(CheckBox Box, TextBlock Hint)> _shares = new(); // eine Einstellung, zwei Plätze (außerhalb und in der Lobby)
     private readonly DispatcherTimer _cheer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly Dictionary<string, ImageSource> _miniCrabs = new();
-    private bool _serverProblemShown, _cheerFrame, _statusIsError;
-    private bool _createAttempt;      // der letzte Versuch war "Neue Lobby erstellen": sein Fehler gehört unter diesen Knopf
-    private TextBlock _createNote = null!;
-    private string? _joinErrorHandled;
-    private bool _joinErrorFromSession;// der Fehler unter dem Feld kam vom Server und räumt sich beim nächsten Versuch selbst weg
+    private bool _cheerFrame, _statusIsError;
+    private string? _errorHandled;
+    private bool _errorFromSession; // die Meldung unter den Knöpfen kam von der Sitzung und räumt sich beim nächsten Versuch selbst weg
 
-    public LobbyWindow(AppSettings settings, LobbySession session, Action colorChanged)
+    public LobbyWindow(AppSettings settings, LobbySession session, Action colorChanged, Action<Action<bool>?> invite)
     {
         _settings = settings;
         _session = session;
         _colorChanged = colorChanged;
+        _invite = invite;
 
         Title = "Claude Pet – Lobby";
         Width = PixelType.Scaled(386); // wächst mit der Windows-Textgröße, sonst bricht jeder Absatz in schmale Streifen
@@ -178,7 +168,7 @@ public sealed class LobbyWindow : Window
         // Beim ersten Mal steht das Namensfeld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
         // Farbe hat der Rundgang schon gefragt, Zubehör findet, wer "Ändern" öffnet: so bleibt die Einladung ohne Scrollen im Bild.
         // Nur das Feld mit Beschriftung: kein "Du bist Krabbe" über "Krabbe" im Feld und kein "Fertig", bevor man etwas getan hat.
-        // Erstellen oder Beitreten bestätigt den Namen; dann wird daraus die Zeile "Du bist … · Ändern" (siehe Refresh).
+        // Einladen oder Beitreten bestätigt den Namen; dann wird daraus die Zeile "Du bist … · Ändern" (siehe Refresh).
         if (!settings.NameChosen)
         {
             _firstVisit = true;
@@ -188,139 +178,46 @@ public sealed class LobbyWindow : Window
             _lookPanel.Visibility = Visibility.Collapsed;
         }
 
-        // Es gibt keinen voreingestellten Server: die Adresse kommt mit der ersten Einladung. Eintippen muss sie nur, wer einen eigenen betreibt.
-        // Darum zugeklappt unter den Aktionen (siehe ArrangeOut); es klappt nur auf, wenn eine eigene Adresse nicht stimmt (siehe Refresh).
-        _serverExpander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = "Eigener Server" };
-        _server = new TextBox { Text = settings.ServerUrl, Margin = new Thickness(0, 4, 0, 0) };
-        AutomationProperties.SetName(_server, "Server-Adresse");
-        var serverBox = new StackPanel();
-        serverBox.Children.Add(PixelType.Label("Server-Adresse", new Thickness(0, 6, 0, 4)));
-        serverBox.Children.Add(_server);
-        // Ein Serverfehler gehört direkt unter das Feld, nicht ans Fensterende hinter Erklärtext und Beispiel.
-        _serverNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
-        Mark(_serverNote, error: true);
-        _serverNote.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(_serverNote, AutomationLiveSetting.Polite);
-        serverBox.Children.Add(_serverNote);
-        // Das Feld zeigt die Adresse, die gerade gilt; der Satz sagt, wann man sie anfasst (nie, außer mit eigenem Server) und wie man zurückkommt.
-        serverBox.Children.Add(PixelType.Hint("Nur für einen Server, den du selbst betreibst. Sonst bringt die erste Einladung die Adresse mit.", new Thickness(0, 4, 0, 0)));
-        _serverExpander.Content = serverBox;
-
-        // --- nicht in Lobby: genau eine Hauptaktion. Beitreten, wenn eine Einladung bereitliegt oder noch kein Server bekannt ist, sonst Erstellen. ---
-        _createBtn = new Button { Content = "Neue Lobby erstellen" };
-        _createBtn.Click += async (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = true; await _session.CreateAsync(_settings.PublicLobby); };
-        _createBlock.Children.Add(_createBtn);
-        // Ohne Server kann Erstellen nur scheitern: dann fehlt der Block ganz (statt gesperrt mit Begründung), siehe SyncCreate.
-        _public = new CheckBox
+        // --- nicht in Lobby: eine Hauptaktion. "Beitreten", wenn eine angeklickte Einladung wartet, sonst "Freunde einladen". ---
+        _joinBtn = new Button { Content = "Beitreten", Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed };
+        _joinBtn.Click += (_, _) =>
         {
-            Content = new TextBlock { Text = "In „Offene Lobbys“ zeigen", TextWrapping = TextWrapping.Wrap },
-            IsChecked = settings.PublicLobby, Margin = new Thickness(0, 6, 0, 0),
+            if (_offer == null) return;
+            var (code, server) = Invite.Parse(_offer);
+            ClearInvite();
+            Join(code, server);
         };
-        // Die Folge steht direkt am Knopf, in beiden Stellungen: wer erstellt, soll wissen, wer hineinkommt.
-        _publicHint = PixelType.Hint("", new Thickness(32, 2, 0, 0));
-        void SyncPublicHint() => _publicHint.Text = _public.IsChecked == true
-            ? "Jeder auf diesem Server kann ohne Code beitreten."
-            : "Nur wer deine Einladung hat, kommt hinein.";
-        SyncPublicHint();
-        _public.Click += (_, _) => { _settings.PublicLobby = _public.IsChecked == true; _settings.Save(); SyncPublicHint(); };
-        _createBlock.Children.Add(_public);
-        _createBlock.Children.Add(_publicHint);
-        // Ein Fehler beim Erstellen (Server voll, Lobby weg) steht unter dem Knopf, der ihn ausgelöst hat, nicht unter dem Einladungsfeld.
-        _createNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
-        _createNote.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(_createNote, AutomationLiveSetting.Polite);
-        _createBlock.Children.Add(_createNote);
-
-        _joinLabel = Label("Code oder Einladung"); // ohne Server hilft nur die ganze Einladung, siehe PrefillFromClipboard
-        _joinBlock.Children.Add(_joinLabel);
-        var joinRow = new DockPanel();
-        // Der Knopf muss wegen Dock.Right zuerst in die Reihe; Tab soll trotzdem erst ins Feld (TabIndex, gilt nur innerhalb der Reihe).
-        KeyboardNavigation.SetTabNavigation(joinRow, KeyboardNavigationMode.Local);
-        _joinBtn = new Button { Content = "Beitreten", Margin = new Thickness(10, 0, 0, 0), TabIndex = 1 };
-        DockPanel.SetDock(_joinBtn, Dock.Right);
-        // Kein MaxLength und keine Großschreibung: eine ganze Einladung enthält die Server-Adresse (Groß-/Kleinschreibung zählt dort).
-        _codeInput = new TextBox
+        _newBtn = new Button { Content = InviteLabel, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 18, 0, 0) };
+        _newBtn.Click += (_, _) => InviteFriends();
+        _pasteBlock.Children.Add(PixelType.Hint("Link bekommen? Klick ihn an.", new Thickness(0, 10, 0, 0)));
+        // Notlösung, falls das Anklicken nicht geht: gelesen wird die Zwischenablage nur bei diesem Klick.
+        var paste = new Button { Content = "Link einfügen", Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 4, 0, 0) };
+        paste.Click += (_, _) =>
         {
-            FontFamily = new FontFamily("Consolas"), FontSize = PixelType.Code, FontWeight = FontWeights.Bold,
-            VerticalContentAlignment = VerticalAlignment.Center, TabIndex = 0,
+            var found = Invite.FromClipboard(serverKnown: !string.IsNullOrWhiteSpace(_settings.ServerUrl));
+            if (found == null) { ShowOutNote("Kopier zuerst den Link.", error: true, fromSession: false); return; }
+            var (code, server) = Invite.Parse(found);
+            Join(code, server);
         };
-        AutomationProperties.SetName(_codeInput, "Einladung oder Code");
-        _codeInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Join(); } };
-        _joinBtn.Click += (_, _) => Join();
-        joinRow.Children.Add(_joinBtn);
-        joinRow.Children.Add(_codeInput);
-        _joinBlock.Children.Add(joinRow);
-        // Direkt am Feld, nicht in der Statuszeile ganz unten: dort wird gesagt, woher der Text kommt.
-        _joinNote = PixelType.Hint("", new Thickness(0, 4, 0, 0));
-        _joinNote.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(_joinNote, AutomationLiveSetting.Polite);
-        _joinBlock.Children.Add(_joinNote);
-        // Ohne Server: ein Satz der Krabbe für alle ohne Einladung, statt eines gesperrten Erstellen-Knopfs mit Server-Erklärung.
-        _noInvite = PixelType.Hint("Noch keine Einladung? Frag einen Freund danach. Erst damit finde ich eine Lobby.", new Thickness(0, 6, 0, 0));
-        _joinBlock.Children.Add(_noInvite);
-        // Offene Lobbys: ein Klick statt Code abtippen. Geladen beim Öffnen und auf Knopfdruck.
-        var listHead = new DockPanel();
-        var refresh = new Button { Content = "Neu laden", Style = (Style)FindResource("QuietButton"), VerticalAlignment = VerticalAlignment.Bottom };
-        refresh.Click += (_, _) => _ = _session.RefreshLobbiesAsync();
-        DockPanel.SetDock(refresh, Dock.Right);
-        listHead.Children.Add(refresh);
-        listHead.Children.Add(Label("Offene Lobbys"));
-        _listBlock.Margin = new Thickness(0, 6, 0, 0);
-        _listBlock.Children.Add(listHead);
-        _lobbyRows.Margin = new Thickness(4, 0, 4, 4);
-        _listBlock.Children.Add(new ScrollViewer
-        {
-            Content = _lobbyRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(150),
-            Focusable = false, Margin = new Thickness(-4, 0, -4, 0),
-        });
-        _lobbyRows.Children.Add(PixelType.Hint("Lade …"));
+        _pasteBlock.Children.Add(paste);
+        // Meldungen (Fehler vom Server, "Einladung eingefügt") stehen direkt bei den Knöpfen, nicht am Fensterende.
+        _outNote = Note();
+        _outPanel.Children.Add(_joinBtn);
+        _outPanel.Children.Add(_newBtn);
+        _outPanel.Children.Add(_pasteBlock);
+        _outPanel.Children.Add(_outNote);
         root.Children.Add(_outPanel);
-        _server.TextChanged += (_, _) =>
-        {
-            HideServerError(); // wer die Adresse ändert, hat den Fehler gesehen
-            _createBtn.IsEnabled = !_session.Busy && ServerKnown;
-            // Ohne gespeicherten Server steht Erstellen unter diesem Feld: es erscheint, sobald eine Adresse dasteht, ohne dass etwas über dem Cursor springt.
-            if (_arrangedKnown == false) SyncCreate(ServerKnown);
-        };
-        ArrangeOut(inviteFirst: false, known: true);
-        PrefillFromClipboard(focus: true);
-        // Ohne Server ist Einfügen das Einzige, was weiterführt: der Cursor steht schon im Feld.
-        if (!ServerKnown && _prefilled == null) Loaded += (_, _) => _codeInput.Focus();
 
         // --- in Lobby ---
-        _codeLabel = Label("Code dieser Lobby");
-        _codeBlock.Children.Add(_codeLabel);
-        // Allein untereinander (großer Code, Knopf darunter), mit Freunden in einer Zeile (kleiner Code, Knopf rechts): siehe ArrangeIn.
-        var codeRow = new StackPanel();
-        // Allein die Hauptaktion: wer gerade erstellt hat, muss als Nächstes die Einladung verschicken.
-        _copyBtn = new Button { Content = CopyLabel, Margin = new Thickness(0, 8, 0, 0), Style = (Style)FindResource("PrimaryButton") };
-        // Der Knopf kopiert mehr als den Code, das steht darunter. Erfolg wie Misserfolg stehen am Knopf selbst (nicht in der
-        // Statuszeile ganz unten), er ist für Screenreader eine Live-Region.
+        _copyBtn = new Button { Content = InviteLabel };
+        // Erfolg wie Misserfolg stehen am Knopf selbst (nicht in der Statuszeile ganz unten), er ist für Screenreader eine Live-Region.
         AutomationProperties.SetLiveSetting(_copyBtn, AutomationLiveSetting.Polite);
-        _copyBtn.Click += (_, _) =>
-        {
-            try
-            {
-                Clipboard.SetText(Invite.Format(_session.Code ?? "", _settings.ServerUrl));
-                _copyBtn.Content = "Einladung kopiert";
-            }
-            catch
-            {
-                _copyBtn.Content = "Belegt, nochmal klicken"; // ein anderes Programm hält die Zwischenablage
-            }
-            _copyReset.Stop();
-            _copyReset.Start();
-            Raise(_copyBtn);
-        };
-        _copyReset.Tick += (_, _) => { _copyReset.Stop(); _copyBtn.Content = CopyLabel; };
-        // Das Kind, das füllt, ist der Code: der Knopf dockt unten (allein) oder rechts (mit Freunden).
-        _codeLine.Children.Add(_copyBtn);
-        _codeLine.Children.Add(_codeHost);
-        codeRow.Children.Add(_codeLine);
+        _copyBtn.Click += (_, _) => InviteFriends();
+        _copyReset.Tick += (_, _) => { _copyReset.Stop(); _copyBtn.Content = InviteLabel; };
+        _inviteBlock.Children.Add(_copyBtn);
         _inviteHint = PixelType.Hint("", new Thickness(0, 6, 0, 0)); // Text setzt Refresh: eine Adresse nur für diesen Rechner ist eine Falle für Freunde
-        codeRow.Children.Add(_inviteHint);
-        codeRow.Children.Add(_aloneNote);
-        _codeBlock.Children.Add(codeRow);
+        _inviteBlock.Children.Add(_inviteHint);
+        _inviteBlock.Children.Add(_aloneNote);
 
         _playersHeader = Label("");
         _playersBlock.Children.Add(_playersHeader);
@@ -401,22 +298,11 @@ public sealed class LobbyWindow : Window
 
         _shareBlock = ShareBlock();
 
-        // Ausgang, keine Hauptaktion: leise, links, und erst der zweite Klick geht. Wer als Letzter geht, löscht die Lobby samt Code,
-        // ein Zurück gäbe es also nicht. Ein Doppelklick zählt nicht als Bestätigung; wer woanders hingeht, hat es sich anders überlegt.
-        const string leaveLabel = "Lobby verlassen";
-        _leaveBtn = new Button { Content = leaveLabel, Style = quiet, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 12, 0, 0) };
-        AutomationProperties.SetLiveSetting(_leaveBtn, AutomationLiveSetting.Polite);
-        long armed = 0; // Zeitpunkt des ersten Klicks, 0 = nicht scharf
-        void Disarm() { armed = 0; _leaveBtn.Content = leaveLabel; }
-        _leaveBtn.Click += async (_, _) =>
-        {
-            if (armed == 0) { armed = Environment.TickCount64; _leaveBtn.Content = "Wirklich verlassen?"; Raise(_leaveBtn); return; }
-            if (Environment.TickCount64 - armed < 500) return;
-            Disarm();
-            await _session.LeaveAsync();
-        };
-        _leaveBtn.LostKeyboardFocus += (_, _) => Disarm();
-        Deactivated += (_, _) => Disarm();
+        // Ausgang, keine Hauptaktion: leise und links. Ein Klick genügt, "Freunde einladen" führt in dieselbe Lobby zurück, solange es sie gibt.
+        var leave = new Button { Content = "Lobby verlassen", Style = quiet, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 12, 0, 0) };
+        leave.Click += async (_, _) => await _session.LeaveAsync();
+        // Allein fehlt der Chat (siehe ArrangeIn), dann rückt "Freunde einladen" von selbst unter die Spielerliste.
+        foreach (var part in new UIElement[] { _playersBlock, _talkBlock, _inviteBlock, _shareBlock, leave }) _inPanel.Children.Add(part);
         ArrangeIn(friends: false);
         root.Children.Add(_inPanel);
 
@@ -428,13 +314,7 @@ public sealed class LobbyWindow : Window
         _noteClear.Tick += (_, _) => { _noteClear.Stop(); _chatNote.Visibility = _aloneNote.Visibility = Visibility.Collapsed; };
 
         // Das Menü der Krabbe kann dieselbe Einstellung ändern, solange dieses Fenster offen ist.
-        // Wer die Einladung gerade erst kopiert hat (Chat, Mail), kommt mit dem Fenster zurück und findet sie schon eingefügt.
-        Activated += (_, _) => { SyncShares(); PrefillFromClipboard(focus: true); };
-        _codeInput.TextChanged += (_, _) =>
-        {
-            if (_codeInput.Text != _prefilled) HideJoinNote(); // eigene Eingabe: Hinweis und Fehler stimmen nicht mehr
-            SyncJoinEmphasis();
-        };
+        Activated += (_, _) => SyncShares();
         _session.Changed += Refresh;
         Closed += (_, _) => { _cheer.Stop(); _noteClear.Stop(); _copyReset.Stop(); _session.Changed -= Refresh; SaveInputs(); };
 
@@ -446,13 +326,9 @@ public sealed class LobbyWindow : Window
         PixelChrome.Apply(this);
         DrawEmoteIcons();
         Refresh();
-        _ = _session.RefreshLobbiesAsync();
     }
 
     private const string EditLabel = "Ändern", DoneLabel = "Fertig";
-
-    /// <summary>Kennt die App einen Lobby-Server (gespeichert oder gerade unter „Eigener Server“ eingetragen)? Ohne geht nur Beitreten mit ganzer Einladung.</summary>
-    private bool ServerKnown => !string.IsNullOrWhiteSpace(_server.Text);
 
     /// <summary>Name und Farbe auf- oder zuklappen; der Fokus folgt, damit er nicht ins Leere fällt.</summary>
     private void SetEditing(bool on)
@@ -546,8 +422,8 @@ public sealed class LobbyWindow : Window
     }
 
     /// <summary>
-    /// Allein ist der Code das Einzige, was zählt (Einladung verschicken), Chat und Emotes sähe niemand: sie fehlen.
-    /// Mit Freunden kehrt es sich um: Spieler und Chat oben, der Code nur noch für den Nachzügler weiter unten.
+    /// Allein ist "Freunde einladen" die Hauptaktion, Chat und Emotes sähe niemand: sie fehlen.
+    /// Mit Freunden kehrt es sich um: Spieler und Chat oben, Einladen nur noch für Nachzügler als zweitrangiger Knopf.
     /// Umgestellt wird nur, wenn sich das ändert, nicht bei jedem Refresh.
     /// </summary>
     private void ArrangeIn(bool friends)
@@ -555,152 +431,68 @@ public sealed class LobbyWindow : Window
         if (_friendsHere == friends) return;
         _friendsHere = friends;
         _talkBlock.Visibility = friends ? Visibility.Visible : Visibility.Collapsed;
-        // Mit Freunden ist der Code nur noch für Nachzügler: eine ruhige Zeile mit zweitrangigem Knopf statt der lautesten Fläche.
-        DockPanel.SetDock(_copyBtn, friends ? Dock.Right : Dock.Bottom);
-        _copyBtn.Margin = friends ? new Thickness(10, 0, 0, 0) : new Thickness(0, 8, 0, 0);
-        _copyBtn.VerticalAlignment = friends ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         _copyBtn.Style = (Style)FindResource(friends ? (object)typeof(Button) : "PrimaryButton");
-        _codeLabel.Visibility = friends ? Visibility.Collapsed : Visibility.Visible; // der Code mit Knopf erklärt sich dann selbst
-        _codeBlock.Margin = new Thickness(0, friends ? 14 : 0, 0, 0);
+        _inviteBlock.Margin = new Thickness(0, friends ? 14 : 12, 0, 0);
         SyncShares();
-        _codeHost.VerticalAlignment = VerticalAlignment.Center;
-        if (_codeShown != null) ShowCode(_codeShown);
-        _inPanel.Children.Clear();
-        if (friends) { _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); _inPanel.Children.Add(_codeBlock); }
-        else { _inPanel.Children.Add(_codeBlock); _inPanel.Children.Add(_playersBlock); _inPanel.Children.Add(_talkBlock); }
-        _inPanel.Children.Add(_shareBlock);
-        _inPanel.Children.Add(_leaveBtn);
     }
 
-    private bool? _inviteFirst, _arrangedKnown;
     private bool _wasInLobby;
 
     /// <summary>
-    /// Mit Einladung im Feld ist Beitreten die Hauptaktion und steht oben; sonst Erstellen.
-    /// Ohne Server gibt es nichts zu erstellen: Erstellen steht dann unter „Eigener Server“ und erscheint erst mit einer Adresse.
-    /// Nur beim Öffnen und Zurückkehren umgestellt, nie während jemand tippt: sonst springt das Layout unter dem Cursor.
+    /// Einladung aus einem angeklickten Link: es fehlt nur noch der Name und "Beitreten". Solange sie wartet, ist das der einzige Knopf.
     /// </summary>
-    private void ArrangeOut(bool inviteFirst, bool known)
-    {
-        if (_inviteFirst == inviteFirst && _arrangedKnown == known) return;
-        _inviteFirst = inviteFirst;
-        _arrangedKnown = known;
-        _createBtn.Style = (Style)FindResource(inviteFirst ? (object)typeof(Button) : "PrimaryButton");
-        SyncJoinEmphasis();
-        _createBlock.Margin = new Thickness(0, inviteFirst ? 14 : 18, 0, 0);
-        SyncCreate(known);
-        _outPanel.Children.Clear();
-        if (!known) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_serverExpander); _outPanel.Children.Add(_createBlock); }
-        else if (inviteFirst) { _outPanel.Children.Add(_joinBlock); _outPanel.Children.Add(_createBlock); }
-        else { _outPanel.Children.Add(_createBlock); _outPanel.Children.Add(_joinBlock); }
-        if (known) { _outPanel.Children.Add(_listBlock); _outPanel.Children.Add(_serverExpander); }
-    }
-
-    /// <summary>Erstellen samt „Offene Lobbys“-Haken gibt es nur mit Server: ohne wäre es ein gesperrter Knopf, der nur „geht nicht“ sagt.</summary>
-    private void SyncCreate(bool known) =>
-        _createBlock.Visibility = _public.Visibility = _publicHint.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
-
-    /// <summary>Steht Beitreten oben, ist es erst die Hauptaktion, wenn etwas im Feld steht: ein leeres Feld lädt sonst zu einem Klick ein, der nur einen Fehler bringt.</summary>
-    private void SyncJoinEmphasis() =>
-        _joinBtn.Style = (Style)FindResource(_inviteFirst == true && _codeInput.Text.Trim().Length > 0 ? "PrimaryButton" : (object)typeof(Button));
-
-    /// <summary>
-    /// Liegt eine Einladung in der Zwischenablage, steht sie im Feld. Gelesen wird nur, um das Muster zu prüfen;
-    /// was nicht wie eine Einladung aussieht, wird weder übernommen noch gespeichert. Eigene Eingabe bleibt unangetastet.
-    /// </summary>
-    private void PrefillFromClipboard(bool focus)
-    {
-        // Die Einladung aus einem Link geht der Zwischenablage vor: dort kann noch eine ältere liegen.
-        if (_session.InLobby || (_fromLink != null && _codeInput.Text == _fromLink)) return;
-        bool fieldIsMine = _codeInput.Text.Length > 0 && _codeInput.Text != _prefilled;
-        string? invite = fieldIsMine ? null : InviteOnClipboard();
-        bool fresh = invite != null && invite != _codeInput.Text;
-        if (fresh)
-        {
-            _codeInput.Text = invite!;
-            _prefilled = invite;
-            _joinNote.Text = "Einladung aus der Zwischenablage eingefügt.";
-            Mark(_joinNote, error: false);
-            _joinNote.Visibility = Visibility.Visible;
-            _joinErrorFromSession = false;
-            Raise(_joinNote);
-        }
-        // Beitreten steht oben, wenn eine Einladung bereitliegt oder noch kein Server bekannt ist (dann kann nur eine Einladung weiterhelfen);
-        // sonst ist Erstellen die Hauptaktion. Wie ArrangeOut nur beim Öffnen und Zurückkehren, nie während jemand tippt.
-        bool inviteInField = _prefilled != null && _codeInput.Text == _prefilled;
-        bool known = ServerKnown;
-        _joinLabel.Text = known ? "Code oder Einladung" : "Einladung eines Freundes";
-        _noInvite.Visibility = known || inviteInField ? Visibility.Collapsed : Visibility.Visible; // liegt schon eine im Feld, ist die Frage beantwortet
-        ArrangeOut(inviteFirst: inviteInField || !known, known);
-        if (fresh && focus) _joinBtn.Focus();
-    }
-
-    private string? _fromLink;
-
-    /// <summary>Einladung aus einem angeklickten Link: steht im Feld, es fehlt nur noch der Name und „Beitreten“.</summary>
     public void OfferInvite(string link)
     {
-        var (code, server) = Invite.Parse(link);
-        if (_session.InLobby || server == null) return;
-        _prefilled = _fromLink = _codeInput.Text = Invite.Token(code, server);
-        _joinNote.Text = "Einladung eingefügt.";
-        Mark(_joinNote, error: false);
-        _joinNote.Visibility = Visibility.Visible;
-        _noInvite.Visibility = Visibility.Collapsed;
-        ArrangeOut(inviteFirst: true, ServerKnown);
-        SyncJoinEmphasis();
+        if (_session.InLobby || Invite.Parse(link).Server == null) return;
+        _offer = link;
+        SyncOffer();
+        ShowOutNote("Einladung eingefügt.", error: false, fromSession: false);
         _joinBtn.Focus();
     }
 
-    private string? InviteOnClipboard()
+    /// <summary>Die wartende Einladung ist erledigt (beigetreten oder "Nein danke").</summary>
+    public void ClearInvite()
     {
-        string text;
-        try
-        {
-            if (!Clipboard.ContainsText()) return null;
-            text = Clipboard.GetText().Trim();
-        }
-        catch { return null; } // die Zwischenablage ist gerade von einem anderen Programm gesperrt
-        // Auch eine ganze Nachricht mit Einladung zählt: im Feld steht dann nur der kurze Text daraus.
-        return Invite.LooksLikeInvite(text, serverKnown: !string.IsNullOrWhiteSpace(_server.Text)) ? Invite.Compact(text) : null;
+        if (_offer == null) return;
+        _offer = null;
+        SyncOffer();
+        _outNote.Visibility = Visibility.Collapsed;
     }
 
-    private void Join()
+    private void SyncOffer()
     {
-        // Eine ganze Einladung (code@wss://…) trägt die Server-Adresse gleich mit ein.
-        // Die Adresse daraus gilt nur für diesen Versuch: gespeichert wird sie erst, wenn der Beitritt geklappt hat (siehe LobbySession).
-        var (code, server) = Invite.Parse(_codeInput.Text);
-        if (code.Length != Protocol.CodeLength)
-        {
-            // Direkt unter dem Feld, nicht in der Statuszeile unter dem anderen Knopf. Ein leeres Feld ist kein falscher Code.
-            ShowJoinError(_codeInput.Text.Trim().Length == 0
-                ? "Füge zuerst die Einladung ein, die du bekommen hast."
-                : $"Der Code hat {Protocol.CodeLength} Zeichen. Füge den Code oder die ganze Einladung ein.", fromSession: false);
-            _codeInput.Focus();
-            return;
-        }
+        _joinBtn.Visibility = _offer != null ? Visibility.Visible : Visibility.Collapsed;
+        _newBtn.Visibility = _pasteBlock.Visibility = _offer == null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Join(string code, string? server)
+    {
         SaveInputs(nameChosen: true);
-        _createAttempt = false;
+        _outNote.Visibility = Visibility.Collapsed;
+        // Die Adresse aus dem Link gilt nur für diesen Versuch: gespeichert wird sie erst, wenn der Beitritt geklappt hat (siehe LobbySession).
         _ = _session.JoinAsync(code, server);
     }
 
-    /// <summary>Fehler beim Beitreten (Code, Einladung) steht unter dem Feld, das man ändern muss; Screenreader sagen ihn an.</summary>
-    private void ShowJoinError(string text, bool fromSession)
+    private void InviteFriends()
     {
-        var note = _createAttempt && fromSession ? _createNote : _joinNote;
-        note.Text = text;
-        Mark(note, error: true);
-        note.Visibility = Visibility.Visible;
-        _joinErrorFromSession = fromSession;
-        Raise(note);
+        SaveInputs(nameChosen: true); // das Namensfeld stand offen: der Name gilt als gewählt
+        _outNote.Visibility = Visibility.Collapsed;
+        _invite(copied =>
+        {
+            _copyBtn.Content = copied ? "Link kopiert!" : "Belegt, nochmal klicken"; // ein anderes Programm hält die Zwischenablage
+            _copyReset.Stop();
+            _copyReset.Start();
+            Raise(_copyBtn);
+        });
     }
 
-    private void ShowServerError(string text)
+    private void ShowOutNote(string text, bool error, bool fromSession)
     {
-        if (_serverNote.Text == text && _serverNote.Visibility == Visibility.Visible) return;
-        _serverNote.Text = text;
-        _serverNote.Visibility = Visibility.Visible;
-        Raise(_serverNote);
+        _outNote.Text = text;
+        Mark(_outNote, error);
+        _outNote.Visibility = Visibility.Visible;
+        _errorFromSession = fromSession;
+        Raise(_outNote);
     }
 
     /// <summary>Fehler tragen Fehlerfarbe und halbfette Schrift: Wer Rotbraun und Terrakotta nicht unterscheidet, erkennt sie an der Schrift.</summary>
@@ -708,15 +500,6 @@ public sealed class LobbyWindow : Window
     {
         t.Foreground = error ? ErrorInk : Hint;
         t.FontWeight = error ? FontWeights.SemiBold : FontWeights.Normal;
-    }
-
-    private void HideServerError() => _serverNote.Visibility = Visibility.Collapsed;
-
-    private void HideJoinNote()
-    {
-        _joinNote.Visibility = Visibility.Collapsed;
-        _createNote.Visibility = Visibility.Collapsed;
-        _joinErrorFromSession = false;
     }
 
     /// <summary>
@@ -762,12 +545,11 @@ public sealed class LobbyWindow : Window
         _status.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <param name="nameChosen">Die Person hat das Namensfeld gesehen und erstellt oder tritt jetzt bei: der Name gilt als gewählt.</param>
+    /// <param name="nameChosen">Die Person hat das Namensfeld gesehen und lädt ein oder tritt bei: der Name gilt als gewählt.</param>
     private void SaveInputs(bool nameChosen = false)
     {
         if (nameChosen) _settings.NameChosen = true;
         _settings.Name = Protocol.SanitizeName(_name.Text);
-        _settings.ServerUrl = _server.Text.Trim();
         _settings.Save();
     }
 
@@ -871,25 +653,21 @@ public sealed class LobbyWindow : Window
         _identityIntro.Visibility = inLobby || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
         if (_firstVisit && _settings.NameChosen)
         {
-            // Name bestätigt (erstellt oder beigetreten): das Feld klappt zur Zeile "Du bist … · Ändern" zusammen.
+            // Name bestätigt (eingeladen oder beigetreten): das Feld klappt zur Zeile "Du bist … · Ändern" zusammen.
             _firstVisit = false;
             _editPanel.Visibility = Visibility.Collapsed;
             _editPanel.Margin = new Thickness(0, 6, 0, 0);
         }
-        _joinBtn.IsEnabled = !_session.Busy;
-        _createBtn.IsEnabled = !_session.Busy && ServerKnown;
+        _joinBtn.IsEnabled = _newBtn.IsEnabled = _pasteBlock.IsEnabled = !_session.Busy;
 
         if (inLobby)
         {
-            ShowCode(_session.Code ?? "");
+            ClearInvite(); // beigetreten, hier oder über die Frage der Krabbe
             ArrangeIn(friends: _session.Players.Count > 0);
-            // Ein Beitritt mit ganzer Einladung hat die Adresse gerade erst gespeichert; das Feld hinkt sonst hinterher und überschriebe sie beim Schließen.
-            if (_server.Text != _settings.ServerUrl) _server.Text = _settings.ServerUrl;
-            bool localOnly = Invite.IsLocalOnly(_settings.ServerUrl);
-            // Code und Server stehen getrennt: Der Code ist das, was man sagt, der Server das, was man nur bei eigenem Server prüft.
+            bool localOnly = Invite.IsLocalOnly(_session.Server);
             _inviteHint.Text = localOnly
                 ? "Achtung: Die Server-Adresse zeigt auf diesen Rechner (localhost). Freunde kommen damit nicht in die Lobby."
-                : "Schick die Einladung deinen Freunden. Darin steht alles, auch wo es mich gibt.";
+                : "Schick den Link deinen Freunden. Ein Klick darauf bringt sie her.";
             // Mit Freunden in der Lobby ist die Erklärung erledigt; nur die Warnung bleibt.
             _inviteHint.Visibility = localOnly || _session.Players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Mark(_inviteHint, localOnly);
@@ -901,52 +679,27 @@ public sealed class LobbyWindow : Window
         }
         SyncViews();
 
-        if (!inLobby) ShowLobbies();
         if (_wasInLobby && !inLobby)
         {
-            _ = _session.RefreshLobbiesAsync(); // gerade raus: die Liste ist von vorher
-            PrefillFromClipboard(focus: false); // der Server ist jetzt bekannt: Erstellen wird wieder Hauptaktion
             _chat.Clear(); // der Entwurf gehörte zur alten Lobby
+            _outNote.Visibility = Visibility.Collapsed;
         }
         _wasInLobby = inLobby;
 
-        // Liegt der Fehler an der Adresse: Feld aufklappen und hineinspringen, einmal pro Fehler.
-        if (_session.ServerProblem && _session.LastError != null)
-        {
-            if (!_serverProblemShown)
-            {
-                _serverProblemShown = true;
-                _serverExpander.IsExpanded = true;
-                _serverExpander.UpdateLayout(); // zugeklappt hängt das Feld noch nicht im Fenster: ohne Layout ginge Focus() ins Leere
-                _server.Focus();
-                _server.SelectAll();
-            }
-        }
-        else _serverProblemShown = false;
-
-        if (!(_session.ServerProblem && _session.LastError != null)) HideServerError();
-
         if (_session.LastError == null)
         {
-            _joinErrorHandled = null;
-            if (_joinErrorFromSession) HideJoinNote(); // neuer Versuch: der alte Serverfehler ist erledigt
+            _errorHandled = null;
+            if (_errorFromSession) { _outNote.Visibility = Visibility.Collapsed; _errorFromSession = false; } // neuer Versuch: der alte Fehler ist erledigt
         }
 
         if (_session.LastError != null)
         {
             // Der Versuch ist gescheitert: "Verbinde mit dem Server …" ist erledigt und stünde sonst unter dem Fehler weiter.
             if (ShowsProgress) { SetStatusText(""); _statusIsError = false; }
-            // Liegt es an der Adresse, steht der Fehler direkt unter dem Server-Feld; sonst (Code unbekannt, Lobby voll) beim Einladungsfeld.
-            if (_session.ServerProblem) ShowServerError(_session.LastError);
-            else if (_joinErrorHandled != _session.LastError) // einmal je Fehler: wer das Feld danach ändert, wird nicht erneut angesprungen
+            if (_errorHandled != _session.LastError) // einmal je Fehler
             {
-                _joinErrorHandled = _session.LastError;
-                ShowJoinError(_session.LastError, fromSession: true);
-                if (!_createAttempt)
-                {
-                    _codeInput.Focus();
-                    _codeInput.SelectAll();
-                }
+                _errorHandled = _session.LastError;
+                ShowOutNote(_session.LastError, error: true, fromSession: true);
             }
         }
         else if (_session.Reconnecting)
@@ -1012,49 +765,6 @@ public sealed class LobbyWindow : Window
         _chatScroll.ScrollToEnd();
     }
 
-    private void ShowLobbies()
-    {
-        var list = _session.OpenLobbies;
-        // Ohne Server gibt es nichts zu laden: keine leere Liste mit "Neu laden", das nichts bewirkt.
-        bool noServer = string.IsNullOrWhiteSpace(_settings.ServerUrl);
-        _listBlock.Visibility = noServer ? Visibility.Collapsed : Visibility.Visible;
-        var shown = $"{noServer}|{_session.ListFailed}|{_session.Busy}|"
-            + (list == null ? "?" : string.Join("\n", list.Select(l => $"{l.Code}|{l.Host}|{l.Count}|{l.Color}|{l.Hat}")));
-        if (shown == _lobbiesShown) return;
-        _lobbiesShown = shown;
-        var focused = FocusedKey(_lobbyButtons);
-        _lobbyButtons.Clear();
-        _lobbyRows.Children.Clear();
-        if (noServer) return;
-        if (_session.ListFailed) { _lobbyRows.Children.Add(PixelType.Hint("Der Lobby-Server ist gerade nicht erreichbar.")); return; }
-        if (list == null) { _lobbyRows.Children.Add(PixelType.Hint("Lade …")); return; }
-        if (list.Count == 0) { _lobbyRows.Children.Add(PixelType.Hint("Gerade ist keine offen.")); return; }
-        foreach (var l in list)
-        {
-            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-            // Zeilen sind leise wie in der Spielerliste: den Rahmen trägt nur "Beitreten" am Einladungsfeld.
-            var join = new Button { Content = "Beitreten", Style = (Style)FindResource("QuietButton"), Margin = new Thickness(8, 0, 0, 0), IsEnabled = !_session.Busy };
-            AutomationProperties.SetName(join, $"Lobby von {l.Host} beitreten");
-            var code = l.Code;
-            join.Click += (_, _) => { SaveInputs(nameChosen: true); HideJoinNote(); _createAttempt = false; _ = _session.JoinAsync(code); };
-            DockPanel.SetDock(join, Dock.Right);
-            row.Children.Add(join);
-            // Die Krabbe des Gastgebers wie in der Spielerliste. Ältere Server schicken kein Aussehen: dann bleibt die Zeile Text.
-            bool crab = l.Color != null;
-            if (crab) row.Children.Add(MiniCrab(Protocol.SanitizeColor(l.Color), Protocol.SanitizeHat(l.Hat)));
-            // Die Anzahl ist zuerst angedockt: bei langen Namen wird nur der Name gekürzt.
-            var text = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(crab ? 10 : 0, 0, 0, 0) };
-            var count = new TextBlock { Text = $"  ·  {l.Count}/{Protocol.MaxPlayers}", FontSize = PixelType.Body, Foreground = Ink };
-            DockPanel.SetDock(count, Dock.Right);
-            text.Children.Add(count);
-            text.Children.Add(new TextBlock { Text = l.Host, FontSize = PixelType.Body, Foreground = Ink, TextTrimming = TextTrimming.CharacterEllipsis });
-            row.Children.Add(text);
-            _lobbyRows.Children.Add(row);
-            _lobbyButtons[code] = join;
-        }
-        Refocus(_lobbyButtons, focused, null);
-    }
-
     /// <summary>Spielerzeile mit der Mini-Krabbe in der Farbe des Spielers statt eines bunten Quadrats.</summary>
     /// <param name="id">Id des Spielers; bei einem selbst null: statt des Aktionsmenüs steht dort "Ändern".</param>
     private UIElement PlayerRow(string name, string color, string? hat, string? id)
@@ -1112,18 +822,6 @@ public sealed class LobbyWindow : Window
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
         return img;
     }
-
-    /// <summary>Der Code in Pixelschrift (Skalierung 5: Ziffern 35 px hoch). Screenreader lesen ihn Zeichen für Zeichen.</summary>
-    private void ShowCode(string code)
-    {
-        // Mit Freunden eine Stufe kleiner (3 statt 5): der Code ist dann nur noch Zwischenablage-Inhalt.
-        int scale = _friendsHere == true ? 3 : 5;
-        if (code == _codeShown && scale == _codeScale) return;
-        _codeShown = code;
-        _codeScale = scale;
-        _codeHost.Child = PixelFont.Create(code, Palette.Accent, PixelType.Unit(scale), spoken: "Code dieser Lobby: " + string.Join(" ", code.ToCharArray()));
-    }
-    private int _codeScale;
 
     /// <summary>"Etwas sagen" aus dem Menü: gleich ins Chat-Feld tippen.</summary>
     public void FocusChat()

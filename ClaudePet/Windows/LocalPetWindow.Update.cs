@@ -83,7 +83,7 @@ public sealed partial class LocalPetWindow
             if (_lobbyWindow is { IsLoaded: true }) _lobbyWindow.Close(); // speichert beim Schließen seine Felder
             RememberHome();
             var profile = _settings.Profile;
-            var args = Updater.RestartArgs(profile, _session.Code, _settings.ServerUrl, _session.RejoinKey);
+            var args = Updater.RestartArgs(profile, _session.Code, _session.Server, _session.RejoinKey);
             _settings.Frozen = true;
             await Task.Run(() => Updater.Swap(exe, fresh, () => Updater.Start(exe, args, profile)));
             // Nicht QuitAsync: das verlässt die Lobby, und wer allein darin ist, löscht sie damit.

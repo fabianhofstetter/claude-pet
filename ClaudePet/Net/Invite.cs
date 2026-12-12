@@ -39,7 +39,7 @@ public static class Invite
         return server.Length == 0 ? code : $"{code}@{server}";
     }
 
-    /// <summary>Der Text, den "Einladung kopieren" in die Zwischenablage legt.</summary>
+    /// <summary>Der Text, den "Freunde einladen" in die Zwischenablage legt.</summary>
     public static string Format(string code, string? serverUrl) =>
         $"Komm in meine Claude-Pet-Lobby: {Link(code, serverUrl) ?? Token(code, serverUrl)}";
 
@@ -70,7 +70,7 @@ public static class Invite
     }
 
     /// <summary>
-    /// Liegt eine Einladung in der Zwischenablage? Gelesen wird nur, um das Muster zu prüfen; was nicht wie eine Einladung aussieht,
+    /// Liegt eine Einladung in der Zwischenablage? Nur für den Klick auf "Link einfügen". Gelesen wird nur, um das Muster zu prüfen; was nicht wie eine Einladung aussieht,
     /// wird weder übernommen noch gespeichert. Der kurze Text, sonst null (auch wenn ein anderes Programm die Ablage gerade sperrt).
     /// </summary>
     public static string? FromClipboard(bool serverKnown)
