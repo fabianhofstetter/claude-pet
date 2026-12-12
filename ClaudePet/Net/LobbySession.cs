@@ -13,11 +13,15 @@ public sealed class LobbySession
 
     // Mehrere Klicks auf Farben oder Tippen im Namensfeld gehen als eine Änderung raus: der Server lässt höchstens eine je 400 ms durch.
     private readonly System.Windows.Threading.DispatcherTimer _profileTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly System.Windows.Threading.DispatcherTimer _rememberTimer = new() { Interval = TimeSpan.FromMinutes(10) };
     private readonly HashSet<string> _muted = new(); // nur für diesen Rechner ausgeblendet, bis man die Lobby verlässt
 
     public LobbySession(AppSettings settings)
     {
         _settings = settings;
+        // Auch wer tagelang drin ist und dann den Rechner ausschaltet, war "gerade eben" in der Lobby.
+        _rememberTimer.Tick += (_, _) => { if (!_reconnecting) RememberLobby(); };
+        _rememberTimer.Start();
         _profileTimer.Tick += (_, _) =>
         {
             _profileTimer.Stop();
@@ -35,8 +39,8 @@ public sealed class LobbySession
     public bool Reconnecting => _reconnecting;
     public string? LastError { get; private set; }
 
-    /// <summary>true, wenn der letzte Fehler an der Server-Adresse liegt (leer, falsch oder nicht erreichbar).</summary>
-    public bool ServerProblem { get; private set; }
+    /// <summary>Der Server der Lobby, in der man ist; ohne Lobby der eingetragene. Unter "Eigener Server …" kann man den auch währenddessen ändern.</summary>
+    public string Server => InLobby ? _connectedUrl ?? _settings.ServerUrl : _settings.ServerUrl;
 
     /// <summary>Die anderen Spieler in der Lobby.</summary>
     public IReadOnlyList<PlayerInfo> Players => _players;
@@ -57,10 +61,6 @@ public sealed class LobbySession
     public event Action<string, string>? InteractedBy;
     /// <summary>Man hat selbst "Alle tanzen" gedrückt: die eigene Krabbe tanzt mit.</summary>
     public event Action? Danced;
-
-    /// <summary>Offene Lobbys vom Server; null, solange keine Antwort da ist. <see cref="ListFailed"/>: Server nicht erreichbar.</summary>
-    public IReadOnlyList<LobbyInfo>? OpenLobbies { get; private set; }
-    public bool ListFailed { get; private set; }
 
     /// <summary>Was zuletzt jemand anderes gesagt hat: zum Nachäffen.</summary>
     public string? LastHeard { get; private set; }
@@ -92,11 +92,27 @@ public sealed class LobbySession
     /// <summary>Die Lobby hat diese Krabbe erstellt: für die Meldung, wenn sie nach einem Abbruch nicht mehr da ist.</summary>
     private bool _isHost, _creating;
 
-    /// <param name="isPublic">In der Liste offener Lobbys zeigen: jeder auf dem Server kann dann beitreten.</param>
-    public Task CreateAsync(bool isPublic = false)
+    public Task CreateAsync()
     {
         _creating = true;
-        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Public = isPublic });
+        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat });
+    }
+
+    private Action? _whenGathered; // "Freunde einladen" wartet auf die Lobby
+
+    /// <summary>
+    /// "Freunde einladen": ready läuft, sobald man in einer Lobby ist. Ohne Lobby geht es zuerst zurück in die gemerkte
+    /// (gleicher Link wie vorher), sonst in eine neue. Die gemerkte zählt nur auf dem eigenen Server: wer inzwischen
+    /// einen anderen eingetragen hat, will die Lobby dort.
+    /// </summary>
+    public void GatherFriends(Action ready)
+    {
+        if (InLobby) { ready(); return; }
+        if (Busy) return;
+        _whenGathered = ready;
+        if (_settings.LastLobbyCode.Length > 0 && string.Equals(_settings.LastLobbyServer, _settings.ServerUrl, StringComparison.OrdinalIgnoreCase))
+            _ = JoinAsync(_settings.LastLobbyCode);
+        else _ = CreateAsync();
     }
 
     /// <param name="inviteServer">Adresse aus einer ganzen Einladung. Sie gilt nur für diesen Versuch und wird erst gespeichert,
@@ -108,7 +124,7 @@ public sealed class LobbySession
         return RunAsync(new NetMessage { Type = MessageTypes.Join, Code = Protocol.NormalizeCode(code), Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Rejoin = rejoinKey }, inviteServer);
     }
 
-    private string? _pendingServer, _connectedUrl;
+    private string? _pendingServer, _connectedUrl, _requestedCode;
     private int _attempt;
 
     /// <summary>
@@ -120,8 +136,8 @@ public sealed class LobbySession
         if (Busy) return;
         Busy = true;
         LastError = null;
-        ServerProblem = false;
         _pendingServer = inviteServer?.Trim();
+        _requestedCode = request.Code;
         int attempt = ++_attempt;
         Changed?.Invoke();
         if (!await EnsureConnectedAsync(reportErrors: true, server: _pendingServer))
@@ -139,8 +155,29 @@ public sealed class LobbySession
         }
     }
 
-    public async Task LeaveAsync()
+    private void RememberLobby()
     {
+        if (Code == null) return;
+        _settings.LastLobbyCode = Code;
+        _settings.LastLobbyServer = _connectedUrl ?? _settings.ServerUrl;
+        _settings.LastLobbyAt = DateTime.UtcNow;
+        _settings.Save();
+    }
+
+    public void ForgetLobby()
+    {
+        _settings.LastLobbyCode = "";
+        _settings.Save();
+    }
+
+    /// <param name="forget">false beim Beenden und beim Wechsel: dann kann man später zurück.</param>
+    public async Task LeaveAsync(bool forget = true)
+    {
+        if (InLobby)
+        {
+            if (forget) ForgetLobby();
+            else RememberLobby();
+        }
         _reconnecting = false;
         var client = _client;
         _client = null;
@@ -271,21 +308,6 @@ public sealed class LobbySession
         return new string(text.Select(c => char.IsLetter(c) ? ((up = !up) ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c)) : c).ToArray());
     }
 
-    /// <summary>Fragt den Server nach offenen Lobbys; die Antwort kommt über <see cref="Changed"/>.</summary>
-    public async Task RefreshLobbiesAsync()
-    {
-        if (InLobby || Busy || string.IsNullOrWhiteSpace(_settings.ServerUrl)) return;
-        ListFailed = false;
-        if (!await EnsureConnectedAsync(reportErrors: false))
-        {
-            ListFailed = true;
-            OpenLobbies = null;
-            Changed?.Invoke();
-            return;
-        }
-        await _client!.SendAsync(new NetMessage { Type = MessageTypes.List });
-    }
-
     public void ApplyScale(int scale)
     {
         foreach (var w in _remotes.Values) w.ApplyScale(scale);
@@ -299,7 +321,7 @@ public sealed class LobbySession
         var url = (server ?? _settings.ServerUrl ?? "").Trim();
         if (url.Length == 0)
         {
-            if (reportErrors) ReportError("Beim ersten Mal reicht der Code allein nicht: Füg die ganze Einladung ein, darin steht der Server. Wer selbst einen betreibt, trägt ihn unter „Eigener Server“ ein.");
+            if (reportErrors) ReportError("Ich kenne noch keinen Server. Klick den Link eines Freundes an, oder trag im Menü unter „Eigener Server …“ deinen eigenen ein.");
             return false;
         }
         // Eine offene Verbindung zu einem anderen Server als dem gewollten taugt nicht: sonst landet eine neue Lobby dort,
@@ -310,7 +332,7 @@ public sealed class LobbySession
         // Adresse prüfen, bevor überhaupt verbunden wird: ein falsches Schema ist ein Eingabefehler.
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss"))
         {
-            if (reportErrors) ReportError("Die Adresse unter „Eigener Server“ muss mit ws:// oder wss:// beginnen.", serverProblem: true);
+            if (reportErrors) ReportError("Die Adresse unter „Eigener Server …“ (in meinem Menü) muss mit ws:// oder wss:// beginnen.");
             return false;
         }
 
@@ -325,11 +347,10 @@ public sealed class LobbySession
             client.Dispose();
             if (reportErrors)
             {
-                // Kam die Adresse aus der Einladung, steht sie nicht im Server-Feld: der Fehler gehört dann zur Einladung, nicht zum Feld.
-                if (server != null)
-                    ReportError("Der Server aus der Einladung antwortet nicht. Prüfe deine Internetverbindung oder frag, ob der Server beim Gastgeber läuft.");
-                else
-                    ReportError("Der Server antwortet nicht. Prüfe deine Internetverbindung und die Adresse unter „Eigener Server“.", serverProblem: true);
+                // Kam die Adresse aus der Einladung, hat man sie nie eingetragen: dann liegt es beim Gastgeber, nicht beim eigenen Feld.
+                ReportError(server != null
+                    ? "Der Server aus der Einladung antwortet nicht. Prüfe deine Internetverbindung oder frag, ob der Server beim Gastgeber läuft."
+                    : "Der Server antwortet nicht. Prüfe deine Internetverbindung und die Adresse unter „Eigener Server …“ (in meinem Menü).");
             }
             return false;
         }
@@ -360,8 +381,12 @@ public sealed class LobbySession
                     _settings.Save();
                     _pendingServer = null;
                 }
+                RememberLobby();
                 foreach (var p in m.Players ?? new()) AddRemote(p);
                 Changed?.Invoke();
+                var ready = _whenGathered;
+                _whenGathered = null;
+                ready?.Invoke();
                 break;
 
             case MessageTypes.PlayerJoined:
@@ -411,12 +436,6 @@ public sealed class LobbySession
                 if (m.Id != null && _remotes.TryGetValue(m.Id, out var emoter) && m.Anim != null) emoter.PlayEmote(m.Anim);
                 break;
 
-            case MessageTypes.Lobbies:
-                OpenLobbies = m.Lobbies ?? new();
-                ListFailed = false;
-                Changed?.Invoke();
-                break;
-
             case MessageTypes.Poked:
                 PokedBy?.Invoke(m.Text ?? "jemand");
                 break;
@@ -428,6 +447,13 @@ public sealed class LobbySession
             case MessageTypes.Error:
                 var text = m.Text ?? "Das hat nicht geklappt. Versuche es noch einmal.";
                 Busy = false;
+                if (text == Protocol.UnknownCodeText && (_reconnecting ? Code : _requestedCode) == _settings.LastLobbyCode) ForgetLobby();
+                // "Freunde einladen" und die gemerkte Lobby ist weg: ohne Meldung eine neue. _requestedCode ist beim Erstellen leer.
+                if (text == Protocol.UnknownCodeText && !_reconnecting && _whenGathered != null && _requestedCode != null)
+                {
+                    _ = CreateAsync();
+                    break;
+                }
                 if (_reconnecting)
                 {
                     // Lobby gibt es nach dem Wiederverbinden nicht mehr. "Frag deinen Gastgeber" passt nur zu Gästen.
@@ -435,9 +461,11 @@ public sealed class LobbySession
                     ClearLobby();
                     if (text == Protocol.UnknownCodeText)
                         text = _isHost
-                            ? "Deine Lobby gibt es nicht mehr: der Server hat sie nach dem Verbindungsabbruch geschlossen. Erstelle eine neue."
-                            : "Die Lobby gibt es nicht mehr. Frag deinen Gastgeber nach einer neuen Einladung.";
+                            ? "Deine Lobby gibt es nicht mehr: der Server hat sie nach dem Verbindungsabbruch geschlossen. Lad deine Freunde neu ein."
+                            : "Die Lobby gibt es nicht mehr. Frag deinen Gastgeber nach einem neuen Link.";
                 }
+                else if (text == Protocol.UnknownCodeText)
+                    text = "Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.";
                 ReportError(text);
                 break;
         }
@@ -465,7 +493,7 @@ public sealed class LobbySession
         {
             await Task.Delay(3000);
             if (!_reconnecting || Code != code) return;
-            if (await EnsureConnectedAsync(reportErrors: false))
+            if (await EnsureConnectedAsync(reportErrors: false, server: _connectedUrl)) // der Server der Lobby, auch wenn man inzwischen einen anderen eingetragen hat
             {
                 await _client!.SendAsync(new NetMessage
                 {
@@ -483,10 +511,10 @@ public sealed class LobbySession
         }
     }
 
-    private void ReportError(string msg, bool serverProblem = false)
+    private void ReportError(string msg)
     {
         LastError = msg;
-        ServerProblem = serverProblem;
+        _whenGathered = null;
         _pendingServer = null; // der Versuch ist gescheitert: die Adresse aus der Einladung darf nicht bei einem späteren Wiederverbinden gespeichert werden
         Error?.Invoke(msg);
         Changed?.Invoke();

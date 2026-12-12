@@ -11,6 +11,9 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        args = Invite.SafeArgs(args);
+        string? link = args.FirstOrDefault(a => a.StartsWith("claudepet:", StringComparison.OrdinalIgnoreCase));
+
         // "--profile 2" erlaubt eine zweite Instanz mit eigenen Einstellungen (zum Testen der Lobby).
         string profile = "";
         int idx = Array.IndexOf(args, "--profile");
@@ -23,6 +26,7 @@ public static class Program
         bool updated = args.Contains("--updated");
         if (!first && !updated)
         {
+            if (link != null && LinkHandler.TrySend(profile, link)) return;
             MessageBox.Show("Claude Pet läuft schon. Die Krabbe wohnt über der Taskleiste, und im Symbol neben der Uhr (ggf. unter ^) findest du sie auch.",
                 "Claude Pet", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -52,6 +56,11 @@ public static class Program
             pet.AnnounceUpdated(); // erst nach dem Warten: solange es blockiert, liefe die Blase ungesehen ab
         }
         Updater.DeleteLeftovers(Environment.ProcessPath!);
+        // Nur echte Releases ohne Profil: ein Test-Build zöge den Eintrag sonst an sich.
+        if (Updater.Enabled && profile.Length == 0) LinkHandler.Register(Environment.ProcessPath!);
+        // Erst hier: nach einem Update gehört der Name der Leitung bis zum Warten oben noch der alten Instanz.
+        LinkHandler.Listen(profile, text => pet.Dispatcher.BeginInvoke(() => pet.OpenInvite(text)));
+        if (link != null) pet.Dispatcher.BeginInvoke(() => pet.OpenInvite(link));
         // "--join CODE@ws://…" tritt gleich bei (für Lasttests, siehe bench.ps1).
         int join = Array.IndexOf(args, "--join");
         if (join >= 0 && join + 1 < args.Length)
@@ -61,6 +70,7 @@ public static class Program
             int rejoin = Array.IndexOf(args, "--rejoin");
             _ = session.JoinAsync(code, server, rejoin >= 0 && rejoin + 1 < args.Length ? args[rejoin + 1] : null);
         }
+        else if (link == null && !updated) pet.OfferLastLobby();
         app.Run();
         single.ReleaseMutex(); // nach einem Update wartet die neue Instanz darauf, nicht erst auf das Ende des Prozesses
     }

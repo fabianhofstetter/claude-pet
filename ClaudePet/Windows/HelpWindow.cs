@@ -91,7 +91,7 @@ public sealed class HelpWindow : Window
         Section(root, "Wo wohne ich?",
             "Auch im Symbol neben der Uhr (ggf. unter ^, per Tastatur: Windows-Taste + B). Ein Klick darauf holt mich aus dem Versteck.");
         Fold(root, "Lobby", Bullets(
-            "Eure Krabben laufen gegenseitig über eure Bildschirme. Hast du eine Einladung bekommen, füg sie im Lobby-Fenster ein; danach kannst du auch selbst eine Lobby erstellen.",
+            "Eure Krabben laufen gegenseitig über eure Bildschirme. Mit „Freunde einladen“ kopiere ich dir einen Link zum Verschicken. Hast du selbst einen bekommen, klick ihn an, dann frage ich, ob du beitreten willst.",
             "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",
             "Im Lobby-Fenster (vieles auch im Menü unter „Lobby“): chatten (als Sprechblase über deiner Krabbe, der Verlauf steht im Fenster), Emotes wie Herz, Lachen oder Bäh, und den letzten Satz eines anderen nachäffen."));
         Fold(root, "Tippen", PixelType.Hint(

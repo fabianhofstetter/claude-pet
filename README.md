@@ -41,24 +41,24 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 | 60 s nichts tun | sie schläft ein (Zzz) |
 | Rechtsklick | ihr Menü (siehe unten) |
 
-**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Lobby (in einer Lobby mit Fenster, Etwas sagen, Einladung kopieren und Emote) · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
+**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Freunde einladen · Lobby (in einer Lobby mit Fenster, Etwas sagen, Freunde einladen und Emote) · Eigener Server … · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
 ## Lobby mit Freunden
 Mit einer Lobby laufen eure Krabben gegenseitig über eure Bildschirme (bis zu 16 Spieler).
 
-Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**: Die Adresse kommt mit der ersten Einladung eines Freundes und bleibt dann gespeichert. Wer niemanden mit Server kennt, betreibt einen eigenen (siehe [Eigener Lobby-Server](#eigener-lobby-server)). Alles andere an der Krabbe geht auch ohne.
+Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**: Die Adresse kommt mit dem ersten Link eines Freundes und bleibt dann gespeichert. Wer niemanden mit Server kennt, betreibt einen eigenen (siehe [Eigener Lobby-Server](#eigener-lobby-server)). Alles andere an der Krabbe geht auch ohne.
 
-1. **Lobby öffnen:** Rechtsklick auf die Krabbe → **Lobby …** → **Neue Lobby erstellen**.
-2. **Freunde einladen:** **Einladung kopieren** (im Lobby-Fenster oder im Rechtsklick-Menü) und verschicken. Der kopierte Text sagt, wo es die App gibt und was man einfügt; in der letzten Zeile steht `CODE@wss://server/ws`.
-3. **Beitreten:** Deine Freunde fügen die Einladung im Lobby-Fenster ein, auch die ganze Nachricht. Liegt sie schon in der Zwischenablage, fragt die Krabbe von selbst in einer Sprechblase, ob du beitreten willst (nur wenn sie gerade nichts anderes sagt und du in keiner Lobby bist); im Lobby-Fenster steht sie außerdem bereits im Feld. Wer den Server schon kennt, braucht danach nur noch den 6-stelligen Code.
+1. **Einladen:** Rechtsklick auf die Krabbe → **Freunde einladen**. Der Link liegt dann in der Zwischenablage, verschick ihn. Hast du deine letzte Lobby nicht selbst verlassen und es gibt sie noch, ist es wieder ihr Link, sonst entsteht eine neue.
+2. **Beitreten:** Deine Freunde klicken den Link an und auf der Seite **In der Krabbe öffnen**; die Krabbe fragt dann, ob sie beitreten soll. Wer die App noch nicht hat, lädt sie auf derselben Seite und startet sie einmal, damit Windows die Links kennt.
+3. **Klappt das Anklicken nicht:** den Link kopieren und unter **Lobby …** auf **Link einfügen** klicken.
 
-**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Das Lobby-Fenster zeigt darüber die letzten 20 Zeilen zum Nachlesen (nur im Arbeitsspeicher, bis du die Lobby verlässt); **Lobby verlassen** will dort ein zweites Mal geklickt werden. Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
+Nach einem Neustart fragt die Krabbe **Zurück in deine Lobby?**, wenn du in den letzten 24 Stunden dort warst und sie nicht selbst verlassen hast.
 
-**Offene Lobbys:** Lobbys, die beim Erstellen unter „Offene Lobbys“ gezeigt werden (Standard: aus; ohne Haken kommt nur hinein, wer die Einladung hat), stehen bei allen auf demselben Server im Lobby-Fenster in einer Liste und gehen mit einem Klick.
+**In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Das Lobby-Fenster zeigt darüber die letzten 20 Zeilen zum Nachlesen (nur im Arbeitsspeicher, bis du die Lobby verlässt). Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
-Beim ersten Mal steht im Lobby-Fenster das Namensfeld offen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, hält der Server die Lobby noch 2 Minuten offen; die App verbindet sich von selbst neu.
+Beim ersten Mal öffnet sich vor dem Einladen oder Beitreten das Lobby-Fenster mit dem Namensfeld: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, verbindet sich die App von selbst neu. Ein Link gilt, solange jemand in der Lobby ist, und noch 24 Stunden danach.
 
 Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
 
@@ -70,7 +70,8 @@ Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
 - Später schaltest du das unter Rechtsklick → **Tippen** → *Auf Tippen reagieren* um. Ausgeschaltet hängt die App den Hook komplett aus. Solange du nicht geantwortet hast, steht der Schalter auf aus.
 - Der **Zähler** ist ein eigener Schalter: Er zeigt sich nur nach einer längeren Tipp-Pause, höchstens alle 20 Sekunden.
 - In einer Lobby sehen Freunde standardmäßig **nicht**, wann du tippst. Erlauben kannst du das in der Lobby oder unter **Tippen**.
-- **Zwischenablage:** Solange du in keiner Lobby bist, prüft die Krabbe alle paar Sekunden, ob sich die Zwischenablage geändert hat, und liest dann nur nach, ob dort eine Claude-Pet-Einladung steht. Der Inhalt wird nicht gespeichert und nirgends hingeschickt; nur bei einem Treffer fragt sie, ob du beitreten willst.
+- **Zwischenablage:** Gelesen wird sie nur, wenn du im Lobby-Fenster auf **Link einfügen** klickst. **Freunde einladen** legt den Link hinein.
+- **Einladungslinks:** Damit man sie anklicken kann, trägt sich die App beim Start für `claudepet:`-Links ein (nur für deinen Windows-Benutzer, Registry `HKCU\Software\Classes\claudepet`). Code und Server-Adresse der letzten Lobby stehen in der Einstellungsdatei, damit die Krabbe nach einem Neustart fragen kann.
 - **Updates:** Beim Start und einmal am Tag fragt die App bei GitHub nach der neuesten Version. GitHub sieht dabei deine IP-Adresse. Abschalten im Menü unter **Nach Updates suchen**.
 
 ## Barrierefreiheit
@@ -88,8 +89,9 @@ dotnet run --project ClaudePet.Server
 
 Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Alternativ geht es per `ClaudePet.Server/Dockerfile`, der Build-Kontext ist das Repo-Wurzelverzeichnis.
 
-- Trag die Adresse im Lobby-Fenster unter **Eigener Server** ein. Deine Einladungen enthalten sie dann, Freunde müssen nichts eintragen.
-- Wer mit einer Einladung von einem anderen Server beitritt, übernimmt dessen Adresse, sobald der Beitritt klappt.
+- Trag die Adresse im Menü unter **Eigener Server …** ein. Deine Links zeigen dann auf diesen Server, Freunde müssen nichts eintragen.
+- Die Seite hinter dem Link liefert der Server selbst unter `/j/CODE`. Ein Proxy davor muss also außer `/ws` auch `/j/…` durchreichen.
+- Wer über den Link eines anderen Servers beitritt, übernimmt dessen Adresse, sobald der Beitritt klappt.
 - Zeigt die Adresse auf `localhost`, warnt das Lobby-Fenster, denn so kommen Freunde nicht hinein. Zum lokalen Testen: `ws://localhost:5080/ws`.
 
 **Grenzen gegen Überlastung** (der Server ist ohne Anmeldung offen):
@@ -98,7 +100,7 @@ Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Al
 |---|---|
 | Verbindungen je Internetanschluss | 20 |
 | Verbindungen insgesamt | 200 |
-| Lobbys (leere weichen neuen nach 2 Minuten oder früher) | 100 |
+| Lobbys (eine leere bleibt 24 Stunden; ist der Server voll, weicht die am längsten leere sofort) | 100 |
 | Nachrichten je Verbindung | 40 pro Sekunde |
 | Beitrittsversuche je Anschluss | 20 pro Minute |
 
@@ -123,7 +125,9 @@ Eine zweite Instanz mit eigenen Einstellungen, etwa um die Lobby zu testen:
 dotnet run --project ClaudePet -- --profile 2
 ```
 
-Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`.
+Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`, `invite-test.ps1`.
+
+Einladungen mit der echten App (Debug-Builds von App und Server): `ClaudePet/link-test.ps1`, `lobby-back-test.ps1`, `invite-friends-test.ps1`; das Link-Format allein: `dotnet run --file tests/InviteTests.cs`.
 
 Update-Checks: `dotnet run --file tests/UpdaterTests.cs`, und einmal alles echt (zwei Releases bauen, Update anbieten, Neustart, zurück in die Lobby): `ClaudePet/update-test.ps1`, mit `-Corrupt` für einen verfälschten Download.
 
@@ -148,4 +152,4 @@ Releases are built from this repository by GitHub Actions (`.github/workflows/re
 - Committers and reviewers: [fabianhofstetter](https://github.com/fabianhofstetter)
 - Approvers: [fabianhofstetter](https://github.com/fabianhofstetter)
 
-**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to, with one exception: When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”. Apart from that, only when you create or join a lobby does it connect to the lobby server you chose, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. While you are not in a lobby the program checks the clipboard for a Claude Pet invitation; the clipboard content is neither stored nor sent anywhere.
+**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to, with one exception: When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”. Apart from that, only when you create or join a lobby does it connect to the lobby server you chose or the one named in an invitation you accepted, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. The program reads the clipboard only when you click “Link einfügen” in the lobby window, to find an invitation link; the clipboard content is neither stored nor sent anywhere. Release builds register the `claudepet:` link type for your Windows user so that invitation links can open the app.

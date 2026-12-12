@@ -16,6 +16,8 @@ var lobbies = new LobbyManager(app.Logger);
 var gate = new ConnectionGate();
 
 app.MapGet("/", () => $"Claude Pet Server läuft – {lobbies.LobbyCount} Lobby(s) offen.");
+// Für jeden Code dieselbe Seite: sie verrät nicht, ob es die Lobby gibt, und Vorschau-Roboter (Discord, WhatsApp) ändern nichts.
+app.MapGet("/j/{code}", () => Results.Content(InvitePage.Html, "text/html; charset=utf-8"));
 
 app.Map("/ws", async (HttpContext ctx) =>
 {
@@ -58,7 +60,7 @@ app.Map("/ws", async (HttpContext ctx) =>
     finally
     {
         gate.Leave(ip);
-        await lobbies.LeaveAsync(client, dropped: true);
+        await lobbies.LeaveAsync(client);
     }
 });
 
@@ -75,7 +77,7 @@ static class Limits
     public const int MaxLobbies = 100;
     public const int MaxMessagesPerSecond = 40;    // die App schickt 10 Positionen pro Sekunde
     public const int MaxJoinsPerMinute = 20;       // je Adresse: Codes durchprobieren lohnt sich nicht
-    public const int EmptyLobbySeconds = 120;      // reißt die Verbindung der letzten Person ab, gilt der Code noch so lange: die App verbindet sich neu
+    public const int EmptyLobbySeconds = 24 * 60 * 60; // so lange gilt der Einladungslink noch, nachdem die letzte Person weg ist
 }
 
 static class ClientAddress
@@ -251,7 +253,7 @@ sealed class Lobby
     public Lobby(string code) => Code = code;
     public string Code { get; }
     public List<Client> Members { get; } = new();
-    /// <summary>Seit wann niemand mehr drin ist (Verbindung abgerissen), sonst null. Kurz leer heißt nicht weg: der Gastgeber kommt gleich wieder.</summary>
+    /// <summary>Seit wann niemand mehr drin ist, sonst null. Leer heißt nicht weg: siehe <see cref="Limits.EmptyLobbySeconds"/>.</summary>
     public long? EmptySince { get; set; }
     /// <summary>Steht in der Liste offener Lobbys.</summary>
     public bool Public { get; init; }
@@ -403,7 +405,7 @@ sealed class LobbyManager
     }
 
     /// <param name="dropped">Die Verbindung ist abgerissen, niemand hat die Lobby verlassen: eine dann leere Lobby bleibt kurz bestehen.</param>
-    public async Task LeaveAsync(Client c, bool dropped = false)
+    public async Task LeaveAsync(Client c)
     {
         List<Client> others;
         lock (_gate)
@@ -412,11 +414,7 @@ sealed class LobbyManager
             if (lobby == null) return;
             lobby.Members.Remove(c);
             c.Lobby = null;
-            if (lobby.Members.Count == 0)
-            {
-                if (dropped) lobby.EmptySince = Environment.TickCount64;
-                else _lobbies.Remove(lobby.Code);
-            }
+            if (lobby.Members.Count == 0) lobby.EmptySince = Environment.TickCount64;
             others = lobby.Members.ToList();
         }
         var msg = new NetMessage { Type = MessageTypes.PlayerLeft, Id = c.Id };
