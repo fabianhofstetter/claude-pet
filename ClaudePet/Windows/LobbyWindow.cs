@@ -422,7 +422,7 @@ public sealed class LobbyWindow : Window
     }
 
     /// <summary>
-    /// Allein ist "Freunde einladen" die Hauptaktion, Chat und Emotes sähe niemand: sie fehlen.
+    /// Allein ist "Freunde einladen" die Hauptaktion, Chat, Emotes und die Tipp-Freigabe beträfen niemanden: sie fehlen.
     /// Mit Freunden kehrt es sich um: Spieler und Chat oben, Einladen nur noch für Nachzügler als zweitrangiger Knopf.
     /// Umgestellt wird nur, wenn sich das ändert, nicht bei jedem Refresh.
     /// </summary>
@@ -431,6 +431,7 @@ public sealed class LobbyWindow : Window
         if (_friendsHere == friends) return;
         _friendsHere = friends;
         _talkBlock.Visibility = friends ? Visibility.Visible : Visibility.Collapsed;
+        _shareBlock.Visibility = _talkBlock.Visibility; // wem die Scheren gezeigt würden, ist allein niemand da
         _copyBtn.Style = (Style)FindResource(friends ? (object)typeof(Button) : "PrimaryButton");
         _inviteBlock.Margin = new Thickness(0, friends ? 14 : 12, 0, 0);
         SyncShares();
