@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="og.png" LogicalName="og.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ClaudePet.Shared\ClaudePet.Shared.csproj" />
   </ItemGroup>
 

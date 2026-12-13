@@ -25,4 +25,9 @@ Check "Link liefert eine HTML-Seite" ($page.StatusCode -eq 200 -and $page.Header
 Check "Seite oeffnet claudepet: und bietet die exe an" ($page.Content -like '*claudepet:*' -and $page.Content -like '*releases/latest/download/ClaudePet.exe*')
 Check "unbekannter Code sieht genauso aus" ($page.Content -eq $other.Content)
 
+# Vorschaubild fuer Discord, WhatsApp und Co.
+$img = Invoke-WebRequest "http://localhost:5099/og.png" -UseBasicParsing
+Check "Vorschaubild ist ein PNG" ($img.StatusCode -eq 200 -and $img.Headers["Content-Type"] -eq "image/png")
+Check "Seite nennt das Vorschaubild mit voller Adresse" ($page.Content -like '*og:image" content="https://localhost:5099/og.png"*')
+
 if ($fail) { "$fail fehlgeschlagen"; exit 1 } else { "Alles OK" }

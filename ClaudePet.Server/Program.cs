@@ -17,7 +17,8 @@ var gate = new ConnectionGate();
 
 app.MapGet("/", () => $"Claude Pet Server läuft – {lobbies.LobbyCount} Lobby(s) offen.");
 // Für jeden Code dieselbe Seite: sie verrät nicht, ob es die Lobby gibt, und Vorschau-Roboter (Discord, WhatsApp) ändern nichts.
-app.MapGet("/j/{code}", () => Results.Content(InvitePage.Html, "text/html; charset=utf-8"));
+app.MapGet("/j/{code}", (HttpRequest request) => Results.Content(InvitePage.Render(request), "text/html; charset=utf-8"));
+app.MapGet("/og.png", () => Results.Bytes(InvitePage.Preview, "image/png"));
 
 app.Map("/ws", async (HttpContext ctx) =>
 {
