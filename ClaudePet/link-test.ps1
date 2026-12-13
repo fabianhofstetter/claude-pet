@@ -80,7 +80,7 @@ try {
   Check "cold start asks: $q" ($q -like "Du bist eingeladen. Lobby beitreten?*")
   Check "nobody joins before an answer" ($null -eq (WaitFor $h1 "playerJoined" 1500))
   Check "click Beitreten in the bubble" (Click $pet.Id "Beitreten")
-  Check "lobby window offers the linked invite" ($null -ne (WaitText $pet.Id "Einladung eingef*"))
+  Check "lobby window offers the linked invite" ($null -ne (WaitText $pet.Id "Einladung angekommen*"))
   Check "click Beitreten in the window" (Click $pet.Id "Beitreten")
   $m = WaitFor $h1 "playerJoined"
   Check "host 1 sees the guest" ($m.name -eq "Linktest")

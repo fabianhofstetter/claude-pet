@@ -19,17 +19,26 @@ static class InvitePage
                      color: #35241c; text-align: center; text-decoration: none; font-weight: 600; }
           a.primary { background: #a8472a; color: #fff; }
           a:focus-visible { outline: 3px solid #35241c; outline-offset: 3px; }
+          h2 { font-size: 1.1rem; margin: 32px 0 0; }
+          ol { padding-left: 1.4em; }
+          li { margin: 6px 0; }
+          li em { white-space: nowrap; }
           p.hint { font-size: .9rem; }
         </style>
         </head>
         <body>
         <main>
           <h1>🦀 Du bist in eine Krabben-Lobby eingeladen</h1>
-          <a class="button primary" id="open" href="#">In der Krabbe öffnen</a>
-          <a class="button" href="https://github.com/fabianhofstetter/claude-pet/releases/latest/download/ClaudePet.exe">ClaudePet.exe herunterladen</a>
-          <p><strong>Neu hier?</strong> Herunterladen, starten, dann oben auf <em>In der Krabbe öffnen</em>. Läuft unter Windows 10 und 11.</p>
-          <p class="hint">Blockiert Windows die Datei? <em>Weitere Informationen</em> → <em>Trotzdem ausführen</em>.</p>
-          <p class="hint">Passiert beim Öffnen nichts? Dann lade die neue Version.</p>
+          <p>Eure Krabben laufen dann gegenseitig über eure Bildschirme.</p>
+          <a class="button primary" href="https://github.com/fabianhofstetter/claude-pet/releases/latest/download/ClaudePet.exe">ClaudePet.exe herunterladen</a>
+          <ol>
+            <li>Die heruntergeladene <strong>ClaudePet.exe</strong> starten. Läuft unter Windows 10 und 11.</li>
+            <li>Zeigt Windows ein blaues Fenster? Auf <em>Weitere Informationen</em> klicken, dann auf <em>Trotzdem ausführen</em>.</li>
+            <li>Zurück zu dieser Seite und unten auf <em>In der Krabbe öffnen</em>.</li>
+          </ol>
+          <h2>Krabbe schon da?</h2>
+          <a class="button" id="open" href="#">In der Krabbe öffnen</a>
+          <p class="hint">Passiert dabei nichts, ist deine Krabbe zu alt. Lade sie oben neu herunter.</p>
         </main>
         <script>document.getElementById("open").href = "claudepet:" + location.origin + location.pathname;</script>
         </body>

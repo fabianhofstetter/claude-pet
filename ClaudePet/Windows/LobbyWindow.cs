@@ -200,7 +200,7 @@ public sealed class LobbyWindow : Window
             Join(code, server);
         };
         _pasteBlock.Children.Add(paste);
-        // Meldungen (Fehler vom Server, "Einladung eingefügt") stehen direkt bei den Knöpfen, nicht am Fensterende.
+        // Meldungen (Fehler vom Server, "Einladung angekommen") stehen direkt bei den Knöpfen, nicht am Fensterende.
         _outNote = Note();
         _outPanel.Children.Add(_joinBtn);
         _outPanel.Children.Add(_newBtn);
@@ -446,7 +446,7 @@ public sealed class LobbyWindow : Window
         if (_session.InLobby || Invite.Parse(link).Server == null) return;
         _offer = link;
         SyncOffer();
-        ShowOutNote("Einladung eingefügt.", error: false, fromSession: false);
+        ShowOutNote("Einladung angekommen.", error: false, fromSession: false);
         _joinBtn.Focus();
     }
 
