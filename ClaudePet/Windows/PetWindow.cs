@@ -166,6 +166,7 @@ public class PetWindow : Window
         if (hat == _hat) return;
         _hat = hat;
         _lastPose = null; // neu zeichnen
+        LayoutOverlays(); // die Blase sitzt über dem Hut
     }
 
     public void SetColor(string colorKey)
@@ -176,8 +177,8 @@ public class PetWindow : Window
     }
 
     /// <summary>Platz oberhalb der Krabbe für Sprechblase, Namensschild und Partikel.</summary>
-    /// <remarks>Reicht für eine Blase mit etwa sieben Zeilen (längste Fehlermeldung); das Fenster ist oben durchsichtig, Klicks gehen durch.</remarks>
-    protected virtual double TopSpace => 12 * PxDip + PixelType.Scaled(130);
+    /// <remarks>Reicht für die längste Fehlermeldung samt Knöpfen und Hinweiszeile, auch über einem Hut; das Fenster ist oben durchsichtig, Klicks gehen durch.</remarks>
+    protected virtual double TopSpace => 12 * PxDip + PixelType.Scaled(150);
 
     public virtual void ApplyScale(int scale)
     {
@@ -279,10 +280,13 @@ public class PetWindow : Window
     /// Das Sprite hat oben leere Reihen für die hochgereckten Scheren (Körper ab Reihe 5, Scheren ab Reihe 2). Der Zipfel zeigt darum
     /// knapp über den Körper; tiefer nur so weit, dass der Kasten selbst über erhobenen Scheren bleibt.
     /// </remarks>
-    protected virtual double BubbleBottom => Height - CrabHeight + Math.Min(BodyTopRow * PxDip, 2 * PxDip + _tail.Height) - 2;
+    protected virtual double BubbleBottom => Height - CrabHeight + Math.Min(TopRow * PxDip, 2 * PxDip + _tail.Height) - 2;
 
     /// <summary>Erste Reihe der Körperkontur im Sprite (ohne Wippen): bis dahin ist es über der Krabbe leer, außer bei erhobenen Scheren.</summary>
     protected const int BodyTopRow = 5;
+
+    /// <summary>Wie <see cref="BodyTopRow"/>, aber mit dem, was auf dem Kopf sitzt.</summary>
+    protected int TopRow => BodyTopRow + Math.Min(0, Accessories.Find(_hat) is { Spot: Spot.Hat or Spot.Top } a ? a.Y : 0);
 
     protected virtual void LayoutOverlays()
     {

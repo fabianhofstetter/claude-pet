@@ -232,7 +232,7 @@ try {
   Start-Pet @{} "claudepet:http://localhost:5098/j/$c2"
   Check "server does not answer" (Menu @("Einladung annehmen"))
   Check "says so" ($null -ne (Find "Der Server aus der Einladung antwortet nicht*" $null 12))
-  Check "offers another try" ($null -ne (Find "Nochmal versuchen" "Button"))
+  Check "offers another try" ($null -ne (Find "Nochmal" "Button"))
   Check "the invite is still in the window" ((Menu @("Lobby *")) -and $null -ne (Find "Beitreten" "Button") -and $null -ne (Find "Nein danke" "Button"))
   Check "click 'Nein danke'" (Click "Nein danke")
   Check "the invite is gone" ((Menu @("Lobby *")) -and $null -ne (Find "Link einf*gen" "Button") -and $null -eq (Find "Beitreten" "Button" 1))

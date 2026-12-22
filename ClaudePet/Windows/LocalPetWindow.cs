@@ -231,7 +231,7 @@ public sealed partial class LocalPetWindow : PetWindow
         double crabLeft = CrabCenterInWindow - CrabWidth / 2;
         const int RaisedClawCol = 17; // erste Spalte der erhobenen rechten Schere (mit Kontur)
         Canvas.SetLeft(_helpBadge, Math.Max(crabLeft, crabLeft + RaisedClawCol * PxDip - BadgeSize));
-        Canvas.SetTop(_helpBadge, Height - CrabHeight + BodyTopRow * PxDip - BadgeSize);
+        Canvas.SetTop(_helpBadge, Height - CrabHeight + TopRow * PxDip - BadgeSize);
     }
 
     /// <summary>Läuft bei jeder Größenänderung und wenn die Krabbe am Rand im Fenster zur Seite rückt (im Basis-Konstruktor ist _helpBadge noch leer).</summary>
@@ -462,7 +462,7 @@ public sealed partial class LocalPetWindow : PetWindow
             if (answer == true) AnswerOffer(true);
             else if (answer == false) ShowBubble("Gut, die Einladung wartet in meinem Menü.", 4);
         };
-        ShowChoice(msg, "Nochmal versuchen", "Später", choice,
+        ShowChoice(msg, "Nochmal", "Später", choice, // kurz: beide Knöpfe müssen in eine Zeile passen, sonst wird die Blase zu hoch
             spoken: $"Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, ganz oben im Menü: {OfferLabel(_offer!).Replace("_", "")}.");
         _offerChoice = choice;
     }

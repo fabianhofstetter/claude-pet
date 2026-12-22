@@ -30,7 +30,7 @@ public record struct CrabPose(
 
 /// <summary>
 /// Zeichnet die Claude-Krabbe als Pixel-Raster.
-/// Zeichen: '.' transparent, 'O' Körper, 'S' Schattenkante, 'D' Augen, 'P' Bäckchen, 'K' dunkle Kontur.
+/// Zeichen: '.' transparent, '_' durchsichtig, aber ohne Kontur daneben (das Loch im Heiligenschein), 'O' Körper, 'S' Schattenkante, 'D' Augen, 'P' Bäckchen, 'K' dunkle Kontur.
 /// Die Kontur sorgt dafür, dass die Krabbe auf hellen, dunklen und orangefarbenen Hintergründen gleich lesbar bleibt.
 /// </summary>
 public static class CrabSprites
@@ -138,6 +138,13 @@ public static class CrabSprites
             for (int x = 0; x < a.Art.GetLength(0); x++)
                 for (int y = 0; y < a.Art.GetLength(1); y++)
                     if (a.Art[x, y] != '.') Set(g, ax + x, ay + y, a.Art[x, y]);
+            // Auf dem Körper fehlt die Kontur: ein Rand in dessen Schattenfarbe hebt das Teil auch von einer gleichfarbigen Krabbe ab.
+            if (a.Spot is Spot.Face or Spot.Body)
+                for (int x = 0; x < a.Art.GetLength(0); x++)
+                    for (int y = 0; y < a.Art.GetLength(1); y++)
+                        if (a.Art[x, y] != '.')
+                            foreach (var (nx, ny) in new[] { (ax + x - 1, ay + y), (ax + x + 1, ay + y), (ax + x, ay + y - 1), (ax + x, ay + y + 1) })
+                                if (nx >= 0 && ny >= 0 && nx < InnerW && ny < InnerH && g[nx, ny] == 'O') g[nx, ny] = 'S';
         }
         return g;
     }

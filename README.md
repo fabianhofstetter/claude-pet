@@ -41,7 +41,7 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 | 60 s nichts tun | sie schläft ein (Zzz) |
 | Rechtsklick | ihr Menü (siehe unten) |
 
-**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · So geht's · Freunde einladen · Lobby (in einer Lobby mit Fenster, Etwas sagen und Emote) · Einladung annehmen (solange eine wartet) · Eigener Server … · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
+**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · Aussehen … (Farbe und Zubehör) · So geht's · Freunde einladen · Lobby (in einer Lobby mit Fenster, Etwas sagen und Emote) · Einladung annehmen (solange eine wartet) · Eigener Server … · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
@@ -52,17 +52,17 @@ Lobbys laufen über einen Lobby-Server. Die App hat **keinen voreingestellten**:
 
 1. **Einladen:** Rechtsklick auf die Krabbe → **Freunde einladen**. Der Link liegt dann in der Zwischenablage, verschick ihn. Hast du deine letzte Lobby nicht selbst verlassen und es gibt sie noch, ist es wieder ihr Link, sonst entsteht eine neue.
 2. **Beitreten:** Deine Freunde klicken den Link an. Wer die Krabbe noch nicht hat, wählt auf der Seite **Krabbe herunterladen** und startet sie: Sie weiß dann schon von der Einladung und fragt von selbst (falls nicht: auf der Seite **In der Krabbe öffnen**). Wer sie schon hat, wählt **Ich habe sie schon**. Antworten sie nicht gleich, bleibt die Einladung im Menü unter **Einladung annehmen** stehen.
-3. **Klappt das Anklicken nicht:** den Link kopieren und unter **Lobby …** auf **Link einfügen** klicken.
+3. **Klappt das Anklicken nicht:** den Link kopieren und unter **Lobby …** auf **Link einfügen** klicken (bist du noch in einer anderen Lobby, verlass sie vorher).
 
 Nach einem Neustart fragt die Krabbe **Zurück in deine Lobby?**, wenn du in den letzten 24 Stunden dort warst und sie nicht selbst verlassen hast.
 
 **In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Das Lobby-Fenster zeigt darüber die letzten 20 Zeilen zum Nachlesen (nur im Arbeitsspeicher, bis du die Lobby verlässt). Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
-Beim ersten Mal fragt vor dem Einladen oder Beitreten das Lobby-Fenster nach deinem Namen: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und eines von 49 Zubehörteilen (Hüte, Brillen, Schal, Schwimmring und mehr) sehen alle sofort. Reißt deine Verbindung ab, verbindet sich die App von selbst neu. Ein Link gilt, solange jemand in der Lobby ist, und noch 24 Stunden danach.
+Beim ersten Mal fragt vor dem Einladen oder Beitreten das Lobby-Fenster nach deinem Namen: So sehen dich die anderen. **Aussehen …** im Menü oder **Aussehen ändern** im Lobby-Fenster öffnet das jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und eines von 49 Zubehörteilen (Hüte, Brillen, Schal, Schwimmring und mehr) sehen alle sofort. Reißt deine Verbindung ab, verbindet sich die App von selbst neu. Ein Link gilt, solange jemand in der Lobby ist, und noch 24 Stunden danach.
 
 Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
 
-Ist der Server gerade nicht erreichbar, sagt das Lobby-Fenster das direkt.
+Ist der Server gerade nicht erreichbar, sagt die Krabbe oder das Lobby-Fenster das direkt, und du kannst es gleich **nochmal** versuchen. Klappt ein Wechsel in eine andere Lobby nicht, geht es von selbst zurück in die alte.
 
 ## Tippen und Privatsphäre
 - Die Krabbe merkt nur, **dass** eine Taste gedrückt wurde, nie welche. Es wird nichts gespeichert oder verschickt.

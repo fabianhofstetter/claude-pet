@@ -15,7 +15,7 @@ var palette = PetColors.Palette("orange");
 foreach (var a in Accessories.All)
 {
     int w = a.Art.GetLength(0), h = a.Art.GetLength(1);
-    Check($"{a.Key}: nur bekannte Farben", a.Art.Cast<char>().All(c => c == '.' || palette.ContainsKey(c)));
+    Check($"{a.Key}: nur bekannte Farben", a.Art.Cast<char>().All(c => c is '.' or '_' || palette.ContainsKey(c)));
     // Set schneidet still ab: Hüte stehen bei Bob 0 am höchsten (Oberkante 5), Körperteile bei Bob 1 und Squash am tiefsten (Unterkante 13).
     int look = a.Spot == Spot.Face && a.Key != "klappe" ? 1 : 0;
     int top = a.Spot == Spot.Body ? 12 + a.Y : 5 + a.Y, bottom = (a.Spot == Spot.Body ? 13 : 7) + a.Y + h - 1;
