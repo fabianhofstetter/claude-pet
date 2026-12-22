@@ -2,6 +2,7 @@
 /// <remarks>
 /// Krabbe und Schriftzug sind Pixel für Pixel aus CrabSprites (Orange, fröhlich, Scheren hoch) und PixelFont übernommen,
 /// Farben aus Palette und PetColors: der eingeladene Freund sieht hier zuerst dieselbe Krabbe wie später auf dem Bildschirm.
+/// Eine Entscheidung zuerst (Krabbe herunterladen oder schon da), danach nur die Schritte, die dazu passen. Ohne JavaScript steht alles untereinander.
 /// Nur der Knopf ist dunkler als Palette.Accent, damit weiße Schrift 4,5:1 schafft.
 /// </remarks>
 static class InvitePage
@@ -54,32 +55,32 @@ static class InvitePage
           a.button:active, button.button:active { box-shadow: none; transform: translate(4px, 4px); }
           .primary { background: #a8472a; color: #fff; }
           .primary:hover { background: #93391f; }
-          .download { margin-top: 8px; }
           a { color: #a8472a; text-underline-offset: 2px; }
           a.button { color: #3A2A22; }
           a.primary { color: #fff; }
           :focus-visible { outline: 3px solid #3A2A22; outline-offset: 3px; }
           button.link { font: inherit; color: #a8472a; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+          button.tap { padding: 10px; }
           .note { margin: 4px 0 0; font-size: .9rem; color: #6B5B52; text-align: center; }
-          h2 { font-size: 1.1rem; margin: 32px 0 0; }
-          ol { padding-left: 1.4em; }
-          li { margin: 6px 0; }
+          h2 { font-size: 1.6rem; line-height: 1.2; margin: 24px 0 8px; text-wrap: balance; }
+          h2:focus { outline: none; } /* bekommt den Fokus nur, damit Screenreader dort weiterlesen */
+          ol, ul { padding-left: 1.4em; }
+          li { margin: 14px 0; }
           li::marker { font-weight: 700; color: #a8472a; }
-          li em { white-space: nowrap; }
+          em { font-style: normal; font-weight: 600; }
           .why { display: block; margin-top: 4px; font-size: .9rem; color: #6B5B52; }
-          details { margin-top: 24px; border-top: 3px solid #D8C9BA; padding-top: 16px; }
-          summary { cursor: pointer; font-weight: 600; }
-          details ul { padding-left: 1.4em; }
           .status { overflow-wrap: anywhere; user-select: all; }
-          .only-other, .other .only-pc { display: none; }
-          .other .only-other { display: revert; }
-          .other a.download { background: transparent; color: #3A2A22; }
+          .status:empty { display: none; }
+          /* html trägt den Schritt: ohne Klasse (kein JavaScript) ist alles zu sehen, "wahl" → "laden" oder "oeffnen", "handy" auf allem ohne Windows */
+          .js section { display: none; }
+          .wahl .wahl-teil, .laden .laden-teil, .oeffnen .oeffnen-teil, .handy .handy-teil, .handy .handy-kopf { display: block; }
+          .handy-teil { display: none; }
+          html:not(.js) .js-only { display: none; }
           /* die Krabbe läuft einmal in Pixelschritten herein */
           @media (prefers-reduced-motion: no-preference) { .crab { animation: walk 1.2s steps(10) both; } }
           @keyframes walk { from { transform: translateX(-120px); } }
         </style>
-        <noscript><style>.js-only { display: none; }</style></noscript>
-        <script>if (!/Windows/.test(navigator.userAgent)) document.documentElement.className = "other";</script>
+        <script>document.documentElement.className = "js " + (/Windows/.test(navigator.userAgent) ? "wahl" : "handy");</script>
         </head>
         <body>
         <main>
@@ -87,40 +88,67 @@ static class InvitePage
             <svg class="crab" aria-hidden="true" viewBox="0 0 22 18" shape-rendering="crispEdges"><path fill="#D97757" d="M2 3h2v1h-2zM18 3h2v1h-2zM2 4h2v1h-2zM18 4h2v1h-2zM2 5h2v1h-2zM18 5h2v1h-2zM2 6h18v1h-18zM4 7h14v1h-14zM4 8h3v1h-3zM8 8h6v1h-6zM15 8h3v1h-3zM4 9h2v1h-2zM7 9h1v1h-1zM9 9h4v1h-4zM14 9h1v1h-1zM16 9h2v1h-2zM6 10h10v1h-10zM4 11h14v1h-14zM4 12h14v1h-14zM5 14h1v1h-1zM7 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM14 15h1v1h-1zM16 15h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1z"/><path fill="#B4583B" d="M4 13h14v1h-14z"/><path fill="#1F1A17" d="M7 8h1v1h-1zM14 8h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1z"/><path fill="#FF9EB8" d="M4 10h2v1h-2zM16 10h2v1h-2z"/><path fill="#2B1F1A" d="M2 2h2v1h-2zM18 2h2v1h-2zM1 3h1v1h-1zM4 3h1v1h-1zM17 3h1v1h-1zM20 3h1v1h-1zM1 4h1v1h-1zM4 4h1v1h-1zM17 4h1v1h-1zM20 4h1v1h-1zM1 5h1v1h-1zM4 5h14v1h-14zM20 5h1v1h-1zM1 6h1v1h-1zM20 6h1v1h-1zM2 7h2v1h-2zM18 7h2v1h-2zM3 8h1v1h-1zM18 8h1v1h-1zM3 9h1v1h-1zM18 9h1v1h-1zM3 10h1v1h-1zM18 10h1v1h-1zM3 11h1v1h-1zM18 11h1v1h-1zM3 12h1v1h-1zM18 12h1v1h-1zM3 13h1v1h-1zM18 13h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM8 14h6v1h-6zM15 14h1v1h-1zM17 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM8 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1z"/></svg>
             <svg class="wordmark" role="img" aria-label="Claude Pet" viewBox="0 0 57 7" shape-rendering="crispEdges"><path fill="#3A2A22" d="M1 0h3v1h-3zM6 0h1v1h-1zM13 0h3v1h-3zM18 0h1v1h-1zM22 0h1v1h-1zM24 0h4v1h-4zM30 0h5v1h-5zM40 0h4v1h-4zM46 0h5v1h-5zM52 0h5v1h-5zM0 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM12 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM22 1h1v1h-1zM24 1h1v1h-1zM28 1h1v1h-1zM30 1h1v1h-1zM40 1h1v1h-1zM44 1h1v1h-1zM46 1h1v1h-1zM54 1h1v1h-1zM0 2h1v1h-1zM6 2h1v1h-1zM12 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM28 2h1v1h-1zM30 2h1v1h-1zM40 2h1v1h-1zM44 2h1v1h-1zM46 2h1v1h-1zM54 2h1v1h-1zM0 3h1v1h-1zM6 3h1v1h-1zM12 3h5v1h-5zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM28 3h1v1h-1zM30 3h4v1h-4zM40 3h4v1h-4zM46 3h4v1h-4zM54 3h1v1h-1zM0 4h1v1h-1zM6 4h1v1h-1zM12 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM28 4h1v1h-1zM30 4h1v1h-1zM40 4h1v1h-1zM46 4h1v1h-1zM54 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM28 5h1v1h-1zM30 5h1v1h-1zM40 5h1v1h-1zM46 5h1v1h-1zM54 5h1v1h-1zM1 6h3v1h-3zM6 6h5v1h-5zM12 6h1v1h-1zM16 6h1v1h-1zM19 6h3v1h-3zM24 6h4v1h-4zM30 6h5v1h-5zM40 6h1v1h-1zM46 6h5v1h-5zM54 6h1v1h-1z"/></svg>
           </header>
-          <h1>Du bist in eine Krabben-Lobby eingeladen</h1>
-          <p>Eure Krabben laufen dann gegenseitig über eure Bildschirme.</p>
-          <div class="only-other">
-            <p><strong>Die Krabbe läuft nur auf Windows-PCs.</strong> Schick dir diese Seite an deinen PC und öffne sie dort.</p>
-            <button type="button" class="button primary js-only" id="send">Link kopieren</button>
+          <section class="wahl-teil handy-kopf">
+            <h1>Du bist in eine Krabben&#8209;Lobby eingeladen</h1>
+            <p>Eure Krabben laufen dann gegenseitig über eure Bildschirme.</p>
+          </section>
+          <section class="wahl-teil" id="wahl">
+            <a class="button primary download" id="get" href="https://github.com/fabianhofstetter/claude-pet/releases/latest/download/ClaudePet.exe">Krabbe herunterladen</a>
+            <a class="button open js-only" id="have" href="#">Ich habe sie schon</a>
+            <p class="note">Für Windows 10 und 11, kostenlos und ohne Anmeldung</p>
+          </section>
+          <section class="handy-teil">
+            <p><strong>Die Krabbe läuft nur auf Windows-PCs.</strong> Schick dir den Link an deinen PC und öffne ihn dort.</p>
+            <button type="button" class="button primary" id="send">Link kopieren</button>
             <p class="note status" id="send-status" role="status"></p>
-          </div>
-          <p class="note only-pc">Für Windows 10 und 11, kostenlos und ohne Anmeldung</p>
-          <a class="button primary download" href="https://github.com/fabianhofstetter/claude-pet/releases/latest/download/ClaudePet.exe">ClaudePet.exe herunterladen</a>
-          <p class="note only-pc">Krabbe schon installiert? <a href="#schritt3">Direkt zu Schritt 3</a></p>
-          <h2>So geht's<span class="only-other"> dann am PC</span></h2>
-          <ol>
-            <li>Die heruntergeladene <strong>ClaudePet.exe</strong> starten.
-              <span class="why">Warnt dein Browser vor der Datei? Dann im Download-Menü auswählen, dass du sie behalten willst (oft hinter den drei Punkten).</span></li>
-            <li>Zeigt Windows ein blaues Fenster? Auf <em>Weitere Informationen</em> klicken, dann auf <em>Trotzdem ausführen</em>.
-              <span class="why">Die Warnungen kommen, weil die Krabbe ein kleines Freizeitprojekt ohne Signatur ist. Der <a href="https://github.com/fabianhofstetter/claude-pet">Quellcode liegt offen auf GitHub</a>.</span></li>
-            <li id="schritt3"><span class="js-only">Zurück zu dieser Seite und auf <em>In der Krabbe öffnen</em> klicken.</span>
-              <a class="button only-pc js-only" id="open" href="#">In der Krabbe öffnen</a>
-              <noscript>Kopier den Link aus der Adresszeile und füg ihn in der Krabbe ein: Rechtsklick auf die Krabbe, <em>Lobby …</em>, dann <em>Link einfügen</em>.</noscript>
-              <span class="why js-only">Fragt der Browser, ob er ClaudePet öffnen darf, bestätige das. Danach fragt deine Krabbe, ob du beitreten willst: <em>Beitreten</em>.</span></li>
-          </ol>
-          <details class="only-pc">
-            <summary>Beim Öffnen passiert nichts?</summary>
+            <p class="note"><button type="button" class="link tap" id="pc">Ich bin schon an einem Windows-PC</button></p>
+          </section>
+          <section class="laden-teil">
+            <h2 tabindex="-1">Gleich geschafft</h2>
+            <ol>
+              <li>Öffne <em>ClaudePet.exe</em> aus deinen Downloads.
+                <span class="why">Warnt dein Browser? Wähl bei der Datei „Behalten“, oft hinter den drei Punkten.</span></li>
+              <li>Zeigt Windows ein blaues Fenster? Klick auf <em>Weitere Informationen</em>, dann auf <em>Trotzdem ausführen</em>.
+                <span class="why">Die Warnungen kommen, weil die Krabbe ein kleines Freizeitprojekt ohne Signatur ist. Der <a href="https://github.com/fabianhofstetter/claude-pet">Quellcode liegt offen auf GitHub</a>.</span></li>
+              <li>Deine Krabbe fragt dich, ob du beitreten willst. Klick auf <em>Beitreten</em>.</li>
+            </ol>
+            <p class="js-only">Sie läuft schon, fragt aber nicht?</p>
+            <a class="button open js-only" href="#">In der Krabbe öffnen</a>
+            <noscript><p>Sie läuft schon, fragt aber nicht? Kopier den Link aus der Adresszeile. Dann Rechtsklick auf die Krabbe, <em>Lobby …</em>, <em>Link einfügen</em>.</p></noscript>
+          </section>
+          <section class="oeffnen-teil js-only">
+            <h2 tabindex="-1">Deine Krabbe fragt dich jetzt</h2>
+            <p>Erlaub deinem Browser, Claude Pet zu öffnen. Klick dann bei der Krabbe auf <em>Beitreten</em>.</p>
+            <p><strong>Nichts passiert?</strong></p>
             <ul>
-              <li>Starte zuerst <strong>ClaudePet.exe</strong> (Schritt 1) und klick dann noch einmal.</li>
-              <li class="js-only"><button type="button" class="link" id="copy">Link kopieren</button> und in der Krabbe einfügen: Rechtsklick auf die Krabbe, <em>Lobby …</em>, dann <em>Link einfügen</em>. <span class="why status" id="copy-status" role="status"></span></li>
-              <li>Hilft beides nicht, ist deine Krabbe zu alt. Lade sie oben neu herunter.</li>
+              <li>Starte die Krabbe und <a class="open" href="#">öffne die Einladung noch einmal</a>.</li>
+              <li><button type="button" class="link" id="copy">Kopier den Link</button>. Dann Rechtsklick auf die Krabbe, <em>Lobby …</em>, <em>Link einfügen</em>. <span class="why status" id="copy-status" role="status"></span></li>
+              <li>Krabbe nicht mehr da oder sehr alt? <a class="download" href="https://github.com/fabianhofstetter/claude-pet/releases/latest/download/ClaudePet.exe">Lade sie neu herunter</a>.</li>
             </ul>
-          </details>
+          </section>
         </main>
         <script>
-          const link = location.origin + location.pathname;
-          const share = !!navigator.share && document.documentElement.className === "other";
-          document.getElementById("open").href = "claudepet:" + link;
+          const link = location.origin + location.pathname, page = document.documentElement;
+          const share = !!navigator.share && page.classList.contains("handy");
+          function show(step) {
+            page.className = "js " + step;
+            document.querySelector("." + step + "-teil h2")?.focus({ preventScroll: true });
+            scrollTo(0, 0);
+          }
+          // Wer schon einmal "öffnen" gewählt hat, hat die Krabbe wohl: dann steht das vorn. Herunterladen zählt nicht, manche brechen bei der Windows-Warnung ab.
+          const known = { get: () => { try { return localStorage.krabbe; } catch { } }, set: () => { try { localStorage.krabbe = 1; } catch { } } };
+          document.querySelectorAll(".open").forEach(a => { a.href = "claudepet:" + link; a.onclick = () => { known.set(); show("oeffnen"); }; });
+          // Hinter # geht der Link nicht an GitHub, der Browser vermerkt ihn aber an der Datei: so weiß die Krabbe beim ersten Start, wohin (Invite.FromDownload).
+          document.querySelectorAll(".download").forEach(a => { a.href += "#" + link; a.onclick = () => show("laden"); });
+          const get = document.getElementById("get"), have = document.getElementById("have");
+          if (known.get()) {
+            get.before(have);
+            have.textContent = "In der Krabbe öffnen";
+            get.textContent = "Krabbe neu herunterladen";
+            have.classList.add("primary");
+            get.classList.remove("primary");
+          }
+          document.getElementById("pc").onclick = () => { show("wahl"); get.focus(); };
           if (share) document.getElementById("send").textContent = "Link teilen";
           async function send(status, useShare) {
             try {

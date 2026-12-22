@@ -24,6 +24,7 @@ public sealed class LobbyWindow : Window
     private readonly LobbySession _session;
     private readonly Action _colorChanged;
     private readonly Action<Action<bool>?> _invite;
+    private readonly Action _declineOffer;
 
     private readonly TextBox _name, _chat;
     private readonly Image _preview = MakePreview();
@@ -65,11 +66,12 @@ public sealed class LobbyWindow : Window
     private DockPanel _whoRow = null!;
     private bool _firstVisit; // Name noch nie bestätigt: nur das Namensfeld, ohne "Du bist …"-Zeile
     private readonly TextBlock _playersHeader, _status;
-    private readonly Button _joinBtn, _newBtn, _copyBtn;
+    private readonly Button _joinBtn, _declineBtn, _newBtn, _copyBtn;
     private const string InviteLabel = "Freunde einladen";
     private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly TextBlock _outNote, _inviteHint;
     private string? _offer; // angeklickte Einladung, die noch auf den Namen und "Beitreten" wartet
+    private readonly TextBlock _offerLead = PixelType.Label("", new Thickness(0, 0, 0, 2));
     private readonly List<(CheckBox Box, TextBlock Hint)> _shares = new(); // eine Einstellung, zwei Plätze (außerhalb und in der Lobby)
     private readonly DispatcherTimer _cheer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly Dictionary<string, ImageSource> _miniCrabs = new();
@@ -77,12 +79,13 @@ public sealed class LobbyWindow : Window
     private string? _errorHandled;
     private bool _errorFromSession; // die Meldung unter den Knöpfen kam von der Sitzung und räumt sich beim nächsten Versuch selbst weg
 
-    public LobbyWindow(AppSettings settings, LobbySession session, Action colorChanged, Action<Action<bool>?> invite)
+    public LobbyWindow(AppSettings settings, LobbySession session, Action colorChanged, Action<Action<bool>?> invite, Action declineOffer)
     {
         _settings = settings;
         _session = session;
         _colorChanged = colorChanged;
         _invite = invite;
+        _declineOffer = declineOffer;
 
         Title = "Claude Pet – Lobby";
         Width = PixelType.Scaled(386); // wächst mit der Windows-Textgröße, sonst bricht jeder Absatz in schmale Streifen
@@ -121,6 +124,10 @@ public sealed class LobbyWindow : Window
 
         // Name, Farbe und Zubehör lassen sich auch in der Lobby ändern: die anderen sehen es gleich.
         root.Children.Add(_identityPanel);
+        // Eine wartende Einladung steht zuerst da, über Name und Knopf: sie ist der Grund, warum das Fenster offen ist.
+        _offerLead.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_offerLead, AutomationLiveSetting.Polite);
+        _identityPanel.Children.Add(_offerLead);
         _identityIntro = PixelType.Hint("In einer Lobby laufe ich auch über die Bildschirme deiner Freunde, und ihre Krabben über deinen.");
         _identityPanel.Children.Add(_identityIntro);
         // Name und Farbe sind schon gewählt (die Vorschau oben zeigt die Farbe): als eine Zeile "Du bist …" mit Ändern,
@@ -133,7 +140,15 @@ public sealed class LobbyWindow : Window
         _name.TextChanged += (_, _) => _nameRun.Text = Protocol.SanitizeName(_name.Text);
         _appliedName = Protocol.SanitizeName(settings.Name);
         // Enter und Verlassen des Feldes übernehmen den Namen: nicht bei jedem Buchstaben, sonst sähen die anderen halbe Namen.
-        _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; ApplyIdentity(); } };
+        // Beim ersten Mal ist der Name die einzige Frage: Enter lädt dann gleich ein oder tritt bei.
+        _name.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            var main = _offer != null ? _joinBtn! : _newBtn!;
+            if (_firstVisit && main.IsEnabled) main.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            else ApplyIdentity();
+        };
         _name.LostFocus += (_, _) => ApplyIdentity();
 
         var who = new TextBlock
@@ -190,9 +205,10 @@ public sealed class LobbyWindow : Window
         {
             if (_offer == null) return;
             var (code, server) = Invite.Parse(_offer);
-            ClearInvite();
-            Join(code, server);
+            Join(code, server); // sie bleibt stehen, bis man drin ist: nach einem Fehler genügt noch ein Klick
         };
+        _declineBtn = new Button { Content = "Nein danke", Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 8, 0, 0), Visibility = Visibility.Collapsed };
+        _declineBtn.Click += (_, _) => { _declineOffer(); Close(); };
         _newBtn = new Button { Content = InviteLabel, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 18, 0, 0) };
         _newBtn.Click += (_, _) => InviteFriends();
         _pasteBlock.Children.Add(PixelType.Hint("Link bekommen? Klick ihn an.", new Thickness(0, 10, 0, 0)));
@@ -212,6 +228,7 @@ public sealed class LobbyWindow : Window
         _outPanel.Children.Add(_newBtn);
         _outPanel.Children.Add(_pasteBlock);
         _outPanel.Children.Add(_outNote);
+        _outPanel.Children.Add(_declineBtn);
         root.Children.Add(_outPanel);
 
         // --- in Lobby ---
@@ -332,6 +349,14 @@ public sealed class LobbyWindow : Window
         PixelChrome.Apply(this);
         DrawEmoteIcons();
         Refresh();
+        if (_firstVisit) Loaded += (_, _) => FocusName();
+    }
+
+    /// <summary>Der Vorschlag "Krabbe" ist markiert: wer gleich tippt, ersetzt ihn.</summary>
+    private void FocusName()
+    {
+        _name.Focus();
+        _name.SelectAll();
     }
 
     private const string EditLabel = "Ändern", DoneLabel = "Fertig";
@@ -348,8 +373,7 @@ public sealed class LobbyWindow : Window
             SyncViews();
             UpdateLayout();
             _hats.Children.OfType<UniformGrid>().SelectMany(g => g.Children.OfType<RadioButton>()).FirstOrDefault(b => b.IsChecked == true)?.BringIntoView();
-            _name.Focus();
-            _name.SelectAll();
+            FocusName();
         }
         else
         {
@@ -453,15 +477,19 @@ public sealed class LobbyWindow : Window
     private bool _wasInLobby;
 
     /// <summary>
-    /// Einladung aus einem angeklickten Link: es fehlt nur noch der Name und "Beitreten". Solange sie wartet, ist das der einzige Knopf.
+    /// Einladung aus einem angeklickten Link: es fehlt nur noch der Name und "Beitreten". Solange sie wartet, ist das die einzige Hauptaktion.
     /// </summary>
-    public void OfferInvite(string link)
+    /// <param name="lead">Der Satz der Krabbe dazu, z. B. "Du bist eingeladen."</param>
+    public void OfferInvite(string link, string lead)
     {
         if (_session.InLobby || Invite.Parse(link).Server == null) return;
+        if (_editing) SetEditing(false); // sonst läge die Einladung unsichtbar hinter Farbe und Zubehör
         _offer = link;
+        _offerLead.Text = lead;
+        _outNote.Visibility = Visibility.Collapsed; // eine alte Meldung gehört nicht zu dieser Einladung
         SyncOffer();
-        ShowOutNote("Einladung angekommen.", error: false, fromSession: false);
-        _joinBtn.Focus();
+        Raise(_offerLead);
+        if (_firstVisit) FocusName(); else _joinBtn.Focus();
     }
 
     /// <summary>Die wartende Einladung ist erledigt (beigetreten oder "Nein danke").</summary>
@@ -475,7 +503,7 @@ public sealed class LobbyWindow : Window
 
     private void SyncOffer()
     {
-        _joinBtn.Visibility = _offer != null ? Visibility.Visible : Visibility.Collapsed;
+        _offerLead.Visibility = _joinBtn.Visibility = _declineBtn.Visibility = _offer != null ? Visibility.Visible : Visibility.Collapsed;
         _newBtn.Visibility = _pasteBlock.Visibility = _offer == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -683,7 +711,7 @@ public sealed class LobbyWindow : Window
             _editPanel.Visibility = Visibility.Collapsed;
             _editPanel.Margin = new Thickness(0, 6, 0, 0);
         }
-        _joinBtn.IsEnabled = _newBtn.IsEnabled = _pasteBlock.IsEnabled = !_session.Busy;
+        _joinBtn.IsEnabled = _declineBtn.IsEnabled = _newBtn.IsEnabled = _pasteBlock.IsEnabled = !_session.Busy;
 
         if (inLobby)
         {
@@ -724,6 +752,7 @@ public sealed class LobbyWindow : Window
             if (_errorHandled != _session.LastError) // einmal je Fehler
             {
                 _errorHandled = _session.LastError;
+                if (_session.LastError == LobbySession.GoneText) ClearInvite(); // noch ein Klick brächte nichts
                 ShowOutNote(_session.LastError, error: true, fromSession: true);
             }
         }

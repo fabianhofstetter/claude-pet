@@ -23,6 +23,7 @@ $page = Invoke-WebRequest "http://localhost:5099/j/$code" -UseBasicParsing
 $other = Invoke-WebRequest "http://localhost:5099/j/ZZZZZZ" -UseBasicParsing
 Check "Link liefert eine HTML-Seite" ($page.StatusCode -eq 200 -and $page.Headers["Content-Type"] -like "text/html*")
 Check "Seite oeffnet claudepet: und bietet die exe an" ($page.Content -like '*claudepet:*' -and $page.Content -like '*releases/latest/download/ClaudePet.exe*')
+Check "Download traegt die Einladung hinter #" ($page.Content -like '*a.href += "#" + link*')
 Check "unbekannter Code sieht genauso aus" ($page.Content -eq $other.Content)
 
 # Vorschaubild fuer Discord, WhatsApp und Co.

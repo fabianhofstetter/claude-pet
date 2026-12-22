@@ -9,8 +9,9 @@ namespace ClaudePet.Windows;
 /// <summary>"Eigener Server …": das eine Feld für alle, die selbst einen Lobby-Server betreiben. Sonst bringt der erste Link die Adresse mit.</summary>
 public sealed class ServerWindow : Window
 {
-    /// <param name="noServer">true, wenn "Freunde einladen" ohne bekannten Server geklickt wurde: dann erklärt das Fenster, warum es aufgeht.</param>
-    public ServerWindow(AppSettings settings, bool noServer)
+    /// <param name="invite">Gesetzt, wenn "Freunde einladen" ohne bekannten Server geklickt wurde: dann erklärt das Fenster, warum es aufgeht,
+    /// und lädt nach dem Speichern gleich ein.</param>
+    public ServerWindow(AppSettings settings, Action? invite)
     {
         Title = "Claude Pet – Eigener Server";
         Width = PixelType.Scaled(386);
@@ -30,7 +31,7 @@ public sealed class ServerWindow : Window
         title.Margin = new Thickness(0, 0, 0, 12);
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         root.Children.Add(title);
-        root.Children.Add(PixelType.Hint(noServer
+        root.Children.Add(PixelType.Hint(invite != null
             ? "Du hast noch keinen Server. Klick den Link eines Freundes an, oder trag hier deinen eigenen ein."
             : "Nur für einen Server, den du selbst betreibst. Sonst bringt der erste Link die Adresse mit."));
 
@@ -47,7 +48,7 @@ public sealed class ServerWindow : Window
         root.Children.Add(error);
         box.TextChanged += (_, _) => error.Visibility = Visibility.Collapsed;
 
-        var save = new Button { Content = "Speichern", Style = (Style)FindResource("PrimaryButton"), IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var save = new Button { Content = invite != null ? "Speichern und einladen" : "Speichern", Style = (Style)FindResource("PrimaryButton"), IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         save.Click += (_, _) =>
         {
             var url = box.Text.Trim();
@@ -62,6 +63,7 @@ public sealed class ServerWindow : Window
             settings.ServerUrl = url;
             settings.Save();
             Close();
+            if (url.Length > 0) invite?.Invoke();
         };
         root.Children.Add(save);
         Loaded += (_, _) => box.Focus();

@@ -154,8 +154,11 @@ public sealed partial class LocalPetWindow : PetWindow
         _session.Danced += () => { StartDance(); ShowBubble("Los, tanzen wir!", 2.5); };
         _session.Said += text => ShowBubble(text, 5);
         _session.Emoted += PlayEmote;
+        _session.FriendArrived += name => ShowBubble($"{name} ist da!", 4);
         _session.Error += msg =>
         {
+            _sayArrived = false;
+            if (msg == LobbySession.GoneText && _offer?.Code == _session.RequestedCode) OfferDone();
             // Ist das Lobby-Fenster offen, steht der Fehler dort neben dem Feld, das man ändern muss.
             if (_lobbyWindow is { IsLoaded: true }) return;
             ShowBubble(msg, 6, BubbleLevel.Important);
@@ -354,7 +357,13 @@ public sealed partial class LocalPetWindow : PetWindow
 
     // ---------- Einladung über einen Link ----------
 
-    private string? _offeredInvite; // solange die Frage offen ist: ohne Maus beantwortet man sie im Lobby-Fenster
+    /// <summary>Eine Einladung, die auf Antwort wartet. Back: die Frage nach einem Neustart, ob es zurück in die eigene Lobby geht.</summary>
+    private sealed record Offer(string Code, string Server, string Text, string Question, bool Back);
+
+    private Offer? _offer; // steht auch im Menü und im Lobby-Fenster, bis sie beantwortet ist: eine Blase ist schnell verpasst
+    private Action<bool?>? _offerChoice; // die offene Frage dazu in der Blase
+    private string? _downloadInvite; // kam mit dem Download dieser exe (siehe OpenDownloadInvite)
+    private bool _sayArrived; // nach einem Ja sagt die Krabbe, wer da ist: ohne Lobby-Fenster sähe man in einer leeren Lobby sonst nichts
 
     /// <summary>
     /// Jemand hat einen Einladungslink angeklickt: die Krabbe fragt, bevor sie beitritt. Der Text ist fremde Eingabe,
@@ -374,22 +383,29 @@ public sealed partial class LocalPetWindow : PetWindow
             ShowBubble("Du bist schon drin.", 4, BubbleLevel.Important);
             return;
         }
-        var from = otherServer ? $" (Server: {Invite.HostOf(server)})" : "";
-        var what = _session.InLobby ? "Lobby wechseln?" : "Lobby beitreten?";
-        ShowChoice($"Du bist eingeladen{from}. {what}", "Beitreten", "Nein danke", answer =>
+        var text = "Du bist eingeladen" + (otherServer ? $" (Server: {Invite.HostOf(server)})." : ".");
+        var offer = new Offer(code, server, text, _session.InLobby ? "Lobby wechseln?" : "Lobby beitreten?", Back: false);
+        // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen: das Fenster fragt dann beides auf einmal.
+        if (!_settings.NameChosen && !_session.InLobby)
         {
-            _offeredInvite = null;
-            if (answer == false) _lobbyWindow?.ClearInvite();
-            if (answer != true || _updating || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
-            // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen.
-            if (!_settings.NameChosen)
-            {
-                OpenLobbyWindow();
-                _lobbyWindow?.OfferInvite(link);
-            }
-            else _ = JoinInviteAsync(code, server);
-        }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Beitreten.");
-        _offeredInvite = link; // erst danach: eine ältere offene Frage räumt beim Verdrängen ihren eigenen Merker ab
+            HideBubble(); // eine offene Frage des Rundgangs stünde sonst neben dem Fenster; sie kommt danach wieder
+            _offer = offer;
+            OpenLobbyWindow();
+        }
+        else Ask(offer, "Beitreten");
+    }
+
+    /// <summary>
+    /// Wurde diese exe über eine Einladungsseite heruntergeladen, fragt die Krabbe beim ersten Start gleich danach.
+    /// false, wenn es keine solche Einladung gibt oder sie schon erledigt ist.
+    /// </summary>
+    public bool OpenDownloadInvite()
+    {
+        var invite = Invite.FromDownload(Environment.ProcessPath!);
+        if (invite == null || invite == _settings.DownloadInvite) return false;
+        _downloadInvite = invite;
+        OpenInvite(invite);
+        return true;
     }
 
     /// <summary>Nach einem normalen Start: war man in den letzten 24 Stunden in einer Lobby, fragt die Krabbe, ob sie zurück soll.</summary>
@@ -401,25 +417,89 @@ public sealed partial class LocalPetWindow : PetWindow
         soon.Tick += (_, _) =>
         {
             soon.Stop();
-            if (_session.InLobby || _session.Busy || Asking || _updating || _settings.Frozen || !_settings.Welcomed || !IsVisible) return;
+            if (_session.InLobby || _session.Busy || Asking || _offer != null || _updating || _settings.Frozen || !_settings.Welcomed || !IsVisible) return;
             if (_tour != Tour.Off) _tourAt = Now + 60; // die nachgeholte Tipp-Frage würde diese sonst verdrängen
             Interact();
-            ShowChoice("Zurück in deine Lobby?", "Ja", "Nein danke", answer =>
-            {
-                _offeredInvite = null;
-                if (answer == false) _session.ForgetLobby(); // keine Antwort vergisst nichts
-                else if (answer == true && !_updating && !_settings.Frozen) _ = JoinInviteAsync(code, server);
-            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Beitreten.");
-            _offeredInvite = Invite.Token(code, server);
+            Ask(new Offer(code, server, "Zurück in deine Lobby?", "", Back: true), "Ja");
         };
         soon.Start();
+    }
+
+    private void Ask(Offer offer, string yes)
+    {
+        Action<bool?> choice = answer =>
+        {
+            _offerChoice = null;
+            // Ohne Antwort bleibt eine Einladung im Menü stehen; zurück in die eigene Lobby führt ohnehin "Freunde einladen".
+            if (answer is bool a) AnswerOffer(a);
+            else if (offer.Back && _offer == offer)
+            {
+                _offer = null;
+                _lobbyWindow?.ClearInvite();
+            }
+        };
+        ShowChoice($"{offer.Text} {offer.Question}".TrimEnd(), yes, "Nein danke", choice,
+            spoken: $"Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, ganz oben im Menü: {OfferLabel(offer).Replace("_", "")}.");
+        (_offer, _offerChoice) = (offer, choice); // erst danach: eine ältere offene Frage räumt beim Verdrängen ihren eigenen Merker ab
+    }
+
+    private static string OfferLabel(Offer offer) => offer.Back ? "Zu_rück in deine Lobby" : "E_inladung annehmen";
+
+    /// <summary>Die Antwort auf die wartende Einladung, aus Blase, Menü oder Lobby-Fenster.</summary>
+    private void AnswerOffer(bool yes)
+    {
+        if (_offer is not { } offer) return;
+        CloseOfferQuestion();
+        if (!yes)
+        {
+            if (offer.Back) _session.ForgetLobby();
+            else DownloadInviteDone();
+            _offer = null;
+            _lobbyWindow?.ClearInvite();
+            return;
+        }
+        if (_updating || _settings.Frozen) return; // schon beim Neustart: beitreten würde die neue Instanz nicht mitbekommen
+        if (!_settings.NameChosen && !_session.InLobby) { OpenLobbyWindow(); return; }
+        _ = JoinInviteAsync(offer.Code, offer.Server); // erledigt ist sie erst, wenn man drin ist: bis dahin kann man es nochmal versuchen
+    }
+
+    /// <summary>Man ist in der Lobby, oder es gibt sie nicht mehr: die Einladung ist erledigt, wo auch immer die Antwort kam.</summary>
+    private void OfferDone()
+    {
+        CloseOfferQuestion();
+        _offer = null;
+        DownloadInviteDone();
+    }
+
+    private void CloseOfferQuestion()
+    {
+        if (_offerChoice != null) DismissChoice(_offerChoice); // mit null schlösse es auch eine fremde Frage
+        _offerChoice = null;
+    }
+
+    private void DownloadInviteDone()
+    {
+        if (_downloadInvite == null) return;
+        _settings.DownloadInvite = _downloadInvite;
+        _settings.Save();
+        _downloadInvite = null;
     }
 
     private async Task JoinInviteAsync(string code, string server)
     {
         if (_session.InLobby) await _session.LeaveAsync(forget: false); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
+        _sayArrived = true;
         await _session.JoinAsync(code, server);
     }
+
+    /// <summary>"Du bist drin! Tom und Lea sind hier."</summary>
+    private static string ArrivedText(IReadOnlyList<string> names) => "Du bist drin! " + names.Count switch
+    {
+        0 => "Gerade ist sonst niemand da.",
+        1 => $"{names[0]} ist hier.",
+        2 => $"{names[0]} und {names[1]} sind hier.",
+        _ => $"{names[0]}, {names[1]} und {names.Count - 2} mehr sind hier.",
+    };
 
     private string AnimName => _state switch
     {
@@ -709,6 +789,14 @@ public sealed partial class LocalPetWindow : PetWindow
         }
         else if (!_session.Reconnecting) _reconnectShown = false;
 
+        if (_session.InLobby && _session.Code == _offer?.Code) OfferDone();
+        if (_session.InLobby && _sayArrived)
+        {
+            _sayArrived = false;
+            // Das offene Lobby-Fenster zeigt es selbst.
+            if (_lobbyWindow is not { IsLoaded: true }) ShowBubble(ArrivedText(_session.Players.Select(p => p.Name).ToList()), 5);
+        }
+
         // Beim ersten Freund einmal zeigen, was mit fremden Krabben geht; ein Rundgang oder eine Frage hat Vorrang, dann beim nächsten Mal.
         if (!_settings.GesturesShown && _session.Players.Count > 0 && IsVisible && !BubbleHoldsPet)
         {
@@ -833,8 +921,9 @@ public sealed partial class LocalPetWindow : PetWindow
     /// <summary>
     /// Das Menü als Daten: Rechtsklick-Menü und Tray-Menü zeigen beide genau das hier.
     /// Oben, was man jetzt gleich braucht (weg da, Lobby, Hilfe), in der Mitte Einstellungen, unten Beenden allein.
-    /// In der Lobby wandern alle Lobby-Aktionen unter einen Eintrag, damit die oberste Ebene bei sieben bleibt.
-    /// Ein wartendes Update steht ganz oben: wer "Später" gesagt hat, findet es dort wieder.
+    /// In der Lobby wandern die Lobby-Aktionen unter einen Eintrag, damit die oberste Ebene bei sieben bleibt.
+    /// "Freunde einladen" steht immer an derselben Stelle, ob mit oder ohne Lobby.
+    /// Eine unbeantwortete Einladung und ein wartendes Update stehen ganz oben: wer die Blase verpasst oder "Später" gesagt hat, findet sie dort wieder.
     /// </summary>
     private List<MenuEntry> BuildMenuModel()
     {
@@ -845,10 +934,9 @@ public sealed partial class LocalPetWindow : PetWindow
         var items = new List<MenuEntry>
         {
             MenuEntry.Item(IsVisible ? "_Verstecken (30 Min.)" : "Krabbe wieder _zeigen", ToggleHidden),
+            MenuEntry.Item("_Freunde einladen", () => InviteFriends()),
             _session.InLobby ? LobbyMenu() : MenuEntry.Item("_Lobby …", OpenLobbyWindow),
         };
-        // Einladen geht ohne Umweg über das Fenster; in der Lobby steht es im Untermenü.
-        if (!_session.InLobby) items.Insert(1, MenuEntry.Item("_Freunde einladen", () => InviteFriends()));
 
         // Ein Weg zum anderen Bildschirm ohne Maus (und wenn die Krabbe hinter einem Vollbildfenster steckt).
         if (Native.Monitors().Count > 1)
@@ -885,7 +973,7 @@ public sealed partial class LocalPetWindow : PetWindow
             MenuEntry.Radio("_Mittel", _settings.Scale == 5, _ => SetScale(5)),
             MenuEntry.Radio("_Groß", _settings.Scale == 7, _ => SetScale(7))));
 
-        items.Add(MenuEntry.Item("_Eigener Server …", () => OpenServerWindow(noServer: false)));
+        items.Add(MenuEntry.Item("_Eigener Server …", () => OpenServerWindow()));
 
         if (Updater.Enabled)
             items.Add(MenuEntry.Toggle("Nach U_pdates suchen", _settings.CheckUpdates, SetCheckUpdates));
@@ -893,13 +981,14 @@ public sealed partial class LocalPetWindow : PetWindow
         items.Add(MenuEntry.Separator());
         items.Add(MenuEntry.Item("_Beenden", () => _ = QuitAsync()));
 
+        if (_offer != null && !_session.Busy) items.Insert(0, MenuEntry.Item(OfferLabel(_offer), () => AnswerOffer(true)));
         if (_updating) items.Insert(0, loading);
         else if (_update is { } update) items.Insert(0, MenuEntry.Item($"_Update auf {update.Version}", () => _ = UpdateAsync()));
         return items;
     }
 
     /// <summary>
-    /// Alles zur Lobby in einem Untermenü. Wer die Lobby erstellt hat, will als Nächstes Freunde einladen: das steht gleich unter dem Fenster.
+    /// Alles zur Lobby in einem Untermenü, außer dem Einladen: das steht eine Ebene höher.
     /// Die Emotes stehen als Abschnitt in derselben Ebene, statt eine dritte Menüebene aufzumachen.
     /// </summary>
     private MenuEntry LobbyMenu()
@@ -908,14 +997,13 @@ public sealed partial class LocalPetWindow : PetWindow
         {
             MenuEntry.Item("Lobby-_Fenster …", OpenLobbyWindow),
             MenuEntry.Item("_Etwas sagen …", () => { OpenLobbyWindow(); _lobbyWindow?.FocusChat(); }),
-            MenuEntry.Item("F_reunde einladen", () => InviteFriends()),
             MenuEntry.Separator(),
             MenuEntry.Heading("Emote"),
         };
         entries.AddRange(EmoteLabels.Select(e => MenuEntry.Item(e.Key == "winken" ? "Wi_nken" : "_" + e.Label, () => _session.SendEmote(e.Key))));
         entries.Add(MenuEntry.Item("Alle _tanzen", () => _session.SendDance()));
         entries.Add(MenuEntry.Item(_session.LastHeard != null ? "Letzten _Satz nachäffen" : "Letzten _Satz nachäffen (noch keiner da)", () => _session.SendMock(), enabled: _session.LastHeard != null));
-        return MenuEntry.Group($"_Lobby ({_session.Code})", entries.ToArray());
+        return MenuEntry.Group("_Lobby", entries.ToArray());
     }
 
     /// <summary>"Freunde einladen" aus Menü und Lobby-Fenster: Lobby herstellen und den Link kopieren.</summary>
@@ -925,9 +1013,10 @@ public sealed partial class LocalPetWindow : PetWindow
         if (_settings.Frozen) return;
         if (!_session.InLobby)
         {
+            // Zuerst der Server: ohne ihn wäre der Name umsonst eingetippt. Nach dem Speichern geht es hier von selbst weiter.
+            if (string.IsNullOrWhiteSpace(_settings.ServerUrl)) { OpenServerWindow(() => InviteFriends(done)); return; }
             // Wer noch nie einen Namen gewählt hat, soll ihn sehen, bevor Freunde ihn lesen.
             if (!_settings.NameChosen) { OpenLobbyWindow(); return; }
-            if (string.IsNullOrWhiteSpace(_settings.ServerUrl)) { OpenServerWindow(noServer: true); return; }
         }
         _session.GatherFriends(() =>
         {
@@ -939,17 +1028,18 @@ public sealed partial class LocalPetWindow : PetWindow
             else if (!copied) ShowBubble("Das Kopieren hat nicht geklappt, die Zwischenablage ist gerade belegt. Versuch es gleich nochmal.", 5, BubbleLevel.Important);
             else if (Invite.IsLocalOnly(_session.Server))
                 ShowBubble("Link kopiert. Achtung: localhost gibt es nur auf diesem Rechner, Freunde kommen damit nicht rein.", 6, BubbleLevel.Important);
-            else ShowBubble("Link kopiert!", 2);
+            else ShowBubble("Link kopiert! Schick ihn deinen Freunden.", 4);
         });
     }
 
-    private void OpenServerWindow(bool noServer)
+    /// <param name="invite">"Freunde einladen" ohne bekannten Server: läuft, sobald eine Adresse gespeichert ist.</param>
+    private void OpenServerWindow(Action? invite = null)
     {
         if (_settings.Frozen) return;
         Interact();
         if (_serverWindow is not { IsLoaded: true })
         {
-            _serverWindow = new ServerWindow(_settings, noServer);
+            _serverWindow = new ServerWindow(_settings, invite);
             Native.ShowCentered(_serverWindow, Monitor);
         }
         _serverWindow.Activate();
@@ -1080,10 +1170,10 @@ public sealed partial class LocalPetWindow : PetWindow
         }
         else
         {
-            _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); }, InviteFriends);
+            _lobbyWindow = new LobbyWindow(_settings, _session, () => { SetColor(_settings.Color); SetHat(_settings.Hat); }, InviteFriends, () => AnswerOffer(false));
             Native.ShowCentered(_lobbyWindow, Monitor);
             _lobbyWindow.Activate();
         }
-        if (_offeredInvite != null) _lobbyWindow.OfferInvite(_offeredInvite);
+        if (_offer != null) _lobbyWindow.OfferInvite(Invite.Token(_offer.Code, _offer.Server), _offer.Text);
     }
 }

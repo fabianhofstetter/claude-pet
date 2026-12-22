@@ -48,6 +48,9 @@ public sealed class LobbySession
 
     public event Action? Changed;
     public event Action<string>? Error;
+    /// <summary>Jemand ist dazugekommen (Name): einmal je Name und Lobby, nicht nach jedem kurzen Verbindungsabbruch.</summary>
+    public event Action<string>? FriendArrived;
+    private readonly HashSet<string> _seen = new();
     public event Action<string>? PettedBy;
     /// <summary>Jemand hat die eigene Krabbe gezogen und losgelassen: Name, X (0..1) und Höhe (0..1).</summary>
     public event Action<string, double, double>? PlacedBy;
@@ -125,6 +128,11 @@ public sealed class LobbySession
     }
 
     private string? _pendingServer, _connectedUrl, _requestedCode;
+
+    /// <summary>Die Meldung, wenn es die Lobby einer Einladung nicht mehr gibt: daran erkennen Krabbe und Fenster, dass sie erledigt ist.</summary>
+    public const string GoneText = "Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.";
+    /// <summary>Der Code des letzten Beitrittsversuchs.</summary>
+    public string? RequestedCode => _requestedCode;
     private int _attempt;
 
     /// <summary>
@@ -382,7 +390,7 @@ public sealed class LobbySession
                     _pendingServer = null;
                 }
                 RememberLobby();
-                foreach (var p in m.Players ?? new()) AddRemote(p);
+                foreach (var p in m.Players ?? new()) { _seen.Add(p.Name); AddRemote(p); }
                 Changed?.Invoke();
                 var ready = _whenGathered;
                 _whenGathered = null;
@@ -393,6 +401,7 @@ public sealed class LobbySession
                 if (m.Id != null)
                     AddRemote(new PlayerInfo { Id = m.Id, Name = m.Name ?? "Krabbe", Color = m.Color ?? "orange", Hat = m.Hat });
                 Changed?.Invoke();
+                if (m.Id != null && _seen.Add(m.Name ?? "Krabbe")) FriendArrived?.Invoke(m.Name ?? "Krabbe");
                 break;
 
             case MessageTypes.Profile:
@@ -465,7 +474,7 @@ public sealed class LobbySession
                             : "Die Lobby gibt es nicht mehr. Frag deinen Gastgeber nach einem neuen Link.";
                 }
                 else if (text == Protocol.UnknownCodeText)
-                    text = "Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.";
+                    text = GoneText;
                 ReportError(text);
                 break;
         }
@@ -565,6 +574,7 @@ public sealed class LobbySession
     private void ClearLobby()
     {
         ClearRemotes();
+        _seen.Clear();
         Code = null;
         MyId = null;
         LastHeard = null;

@@ -25,6 +25,8 @@ public sealed class AppSettings
     public string LastLobbyCode { get; set; } = "";
     public string LastLobbyServer { get; set; } = "";
     public DateTime LastLobbyAt { get; set; }
+    /// <summary>Die Einladung aus dem Download dieser exe, sobald sie erledigt ist: die Marke bleibt an der Datei, gefragt wird nur einmal.</summary>
+    public string DownloadInvite { get; set; } = "";
     /// <summary>Bildschirm-Pixel pro Sprite-Pixel: 3 = klein, 5 = mittel, 7 = groß.</summary>
     public int Scale { get; set; } = 5;
     public bool Walking { get; set; } = true;

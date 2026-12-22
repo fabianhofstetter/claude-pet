@@ -43,6 +43,27 @@ public static class Invite
     public static string Format(string code, string? serverUrl) =>
         $"Komm in meine Claude-Pet-Lobby: {Link(code, serverUrl) ?? Token(code, serverUrl)}";
 
+    /// <summary>
+    /// Die Einladung, über deren Seite diese exe heruntergeladen wurde: so fragt die Krabbe schon beim ersten Start, ohne zweiten Klick im Browser.
+    /// Die Seite hängt ihren Link als #… an die Download-Adresse; Browser schicken das nie mit, vermerken es aber in Windows' Herkunftsmarke
+    /// der Datei. null ohne Marke (anderer Browser, "Zulassen" in den Eigenschaften, kein NTFS): dann bleibt der Knopf auf der Seite.
+    /// </summary>
+    public static string? FromDownload(string exePath)
+    {
+        try { return FromMark(System.IO.File.ReadAllText(exePath + ":Zone.Identifier")); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Der kurze Text der Einladung aus dem Inhalt einer Herkunftsmarke. Nur was in HostUrl hinter # steht, zählt.</summary>
+    public static string? FromMark(string mark)
+    {
+        var host = mark.Split('\n').FirstOrDefault(l => l.StartsWith("HostUrl=", StringComparison.OrdinalIgnoreCase)) ?? "";
+        int hash = host.IndexOf('#');
+        if (hash < 0) return null;
+        var (code, server) = Parse(host[(hash + 1)..]);
+        return server != null && code.Length == Protocol.CodeLength ? Token(code, server) : null;
+    }
+
     /// <summary>true, wenn die Adresse auf den eigenen Rechner zeigt (localhost, 127.0.0.1, ::1): Freunde erreichen darüber nichts.</summary>
     public static bool IsLocalOnly(string? serverUrl) =>
         Uri.TryCreate((serverUrl ?? "").Trim(), UriKind.Absolute, out var uri) &&

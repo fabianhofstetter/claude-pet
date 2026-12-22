@@ -39,6 +39,16 @@ Check("Pfad geht weiter nicht", Rejects("https://h/j/K7M3QX/mehr"));
 Check("/j/ nur in der Abfrage nicht", Rejects("https://h/?x=/j/K7M3QX"));
 Check("mit Benutzername nicht", Rejects("https://jemand@h/j/K7M3QX"));
 
+// Einladung aus der Herkunftsmarke des Downloads (Zone.Identifier), so schreiben Chrome und Edge sie
+string Mark(string host) => $"[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://h:8443/\r\nHostUrl={host}\r\n";
+Check("Marke mit Einladung", Invite.FromMark(Mark("https://cdn.example/a/b?sig=1&x=2#" + Link)) == "K7M3QX@" + Wss);
+Check("Marke ohne Einladung", Invite.FromMark(Mark("https://cdn.example/a/b?sig=1")) == null);
+Check("Marke ohne Herkunft", Invite.FromMark(Mark("about:internet")) == null);
+Check("Marke mit fremdem Anhang", Invite.FromMark(Mark("https://cdn.example/a#K7M3QX")) == null);
+Check("Link vor dem # zaehlt nicht", Invite.FromMark(Mark(Link + "#oben")) == null);
+Check("leere Marke", Invite.FromMark("") == null);
+Check("Datei ohne Marke", Invite.FromDownload(Path.Combine(Path.GetTempPath(), "gibt-es-nicht.exe")) == null);
+
 // Aufruf ueber claudepet: ist fremde Eingabe
 string[] injected = ["claudepet:" + Link, "--join", "K7M3QX@wss://boese/ws"];
 Check("nach einem claudepet:-Argument zaehlt nichts mehr", Invite.SafeArgs(injected) is [var only] && only == injected[0]);

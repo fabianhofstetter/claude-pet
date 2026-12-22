@@ -85,14 +85,18 @@ function Click($pattern, $type = "Button") {
   Start-Sleep -Milliseconds 500
   $true
 }
-# Menu "Freunde einladen" -> @("Freunde einladen"); submenu -> @("Lobby (*", "Freunde einladen")
+# Menu "Freunde einladen" -> @("Freunde einladen"); submenu -> @("Lobby", "Lobby-Fenster*")
 function Menu([string[]]$path) {
+  for ($try = 0; $try -lt 3; $try++) { if (MenuOnce $path) { return $true } } # the menu closes by itself when another program takes the focus
+  $false
+}
+function MenuOnce([string[]]$path) {
   [Tray]::OpenMenu($script:pet.Id)
   Start-Sleep -Milliseconds 700
   for ($i = 0; $i -lt $path.Count - 1; $i++) {
-    $e = Find $path[$i] "MenuItem"
+    $e = Find $path[$i] "MenuItem" 3
     if (-not $e) { return $false }
-    $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    try { $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } catch { return $false }
     Start-Sleep -Milliseconds 500
   }
   Click $path[-1] "MenuItem"
@@ -114,7 +118,7 @@ function Remembered($code, $server = "ws://localhost:5099/ws") {
 }
 
 $srv = $null; $pet = $null
-$old = [System.Windows.Forms.Clipboard]::GetDataObject()
+try { $old = [System.Windows.Forms.Clipboard]::GetDataObject() } catch { "ABORT: clipboard is locked by another program"; exit 1 }
 $keep = New-Object System.Windows.Forms.DataObject
 if ($old) { foreach ($f in $old.GetFormats($false)) { try { $d = $old.GetData($f, $false); if ($null -ne $d) { $keep.SetData($f, $false, $d) } } catch {} } }
 try {
@@ -132,11 +136,15 @@ try {
   Start-Sleep -Seconds 1
   Check "link of the same lobby is copied: $(Clip)" ((Clip) -like "*http://localhost:5099/j/$c1*")
 
-  # 2. in the lobby: submenu and window
+  Start-Sleep -Seconds 7 # the localhost warning goes first
+  Ask "{`"type`":`"join`",`"code`":`"$c1`",`"name`":`"Freundin`"}" | Out-Null
+  Check "crab says who arrived" ($null -ne (Find "Freundin ist da!*" $null 4))
+
+  # 2. in the lobby: menu and window
   Set-Clipboard "nichts"
-  Check "submenu has 'Freunde einladen'" (Menu @("Lobby (*", "Freunde einladen"))
-  Check "submenu copies the link" ((Clip) -like "*/j/$c1*")
-  Check "open the lobby window" (Menu @("Lobby (*", "Lobby-Fenster*"))
+  Check "menu still has 'Freunde einladen'" (Menu @("Freunde einladen"))
+  Check "menu copies the link" ((Clip) -like "*/j/$c1*")
+  Check "open the lobby window" (Menu @("Lobby", "Lobby-Fenster*"))
   Set-Clipboard "nichts"
   Check "window button 'Freunde einladen'" (Click "Freunde einladen")
   Check "button says the link is copied" ($null -ne (Find "Link kopiert!" "Button" 3))
@@ -180,11 +188,15 @@ try {
   Check "has an address field" ($null -ne $box)
   if ($box) {
     $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("http://falsch")
-    Check "click 'Speichern'" (Click "Speichern")
+    Check "click 'Speichern und einladen'" (Click "Speichern und einladen")
     Check "rejects a wrong address" (($null -ne (Find "*ws://*wss://*" "Text" 3)) -and (Saved).ServerUrl -eq "")
     $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("ws://localhost:5099/ws")
-    Check "click 'Speichern' again" (Click "Speichern")
+    Set-Clipboard "nichts"
+    Check "click 'Speichern und einladen' again" (Click "Speichern und einladen")
     Check "server is saved" ((Saved).ServerUrl -eq "ws://localhost:5099/ws")
+    Start-Sleep -Seconds 2
+    Check "goes on by itself: lobby created" ((Saved).LastLobbyCode.Length -eq 6)
+    Check "and link copied" ((Clip) -like "*http://localhost:5099/j/*")
   }
   Check "menu has 'Eigener Server'" (Menu @("Eigener Server*"))
   Check "the server window opens" ($null -ne (Find "Server-Adresse" "Edit"))
@@ -204,7 +216,20 @@ try {
   Check "click 'Beenden'" (Menu @("Beenden"))
   Check "the app quits" ($pet.WaitForExit(5000))
   Check "lobby is still remembered" ((Saved).LastLobbyCode -eq $code)
+
+  # 10. an invite can be answered from the menu (no mouse needed), and it survives a failed attempt
+  Start-Pet @{ ServerUrl = "ws://localhost:5099/ws" } "claudepet:http://localhost:5099/j/$c2"
+  Check "crab asks" ($null -ne (Find "Du bist eingeladen*"))
+  Check "menu 'Einladung annehmen'" (Menu @("Einladung annehmen"))
+  Check "joined from the menu" (InLobby $c2)
+  Start-Pet @{} "claudepet:http://localhost:5098/j/$c2"
+  Check "server does not answer" (Menu @("Einladung annehmen"))
+  Check "says so" ($null -ne (Find "Der Server aus der Einladung antwortet nicht*" $null 12))
+  Check "the invite is still in the window" ((Menu @("Lobby *")) -and $null -ne (Find "Beitreten" "Button") -and $null -ne (Find "Nein danke" "Button"))
+  Check "click 'Nein danke'" (Click "Nein danke")
+  Check "the invite is gone" ((Menu @("Lobby *")) -and $null -ne (Find "Link einf*gen" "Button") -and $null -eq (Find "Beitreten" "Button" 1))
 }
+catch { "ABORTED: $_"; $fail++ } # sonst meldete ein abgebrochener Lauf "All OK"
 finally {
   Stop-Pet
   if ($srv) { Stop-Process -Id $srv.Id -Force }
