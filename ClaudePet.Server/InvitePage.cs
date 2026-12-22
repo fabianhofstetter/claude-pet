@@ -121,7 +121,7 @@ static class InvitePage
                 <noscript>Kopier den Link aus der Adresszeile. Dann Rechtsklick auf die Krabbe, <em>Lobby …</em>, <em>Link einfügen</em>.</noscript></li>
             </ol>
             <p>Die Warnungen kommen, weil die Krabbe ein kleines Freizeitprojekt ohne Signatur ist. Der <a href="https://github.com/fabianhofstetter/claude-pet">Quellcode liegt offen auf GitHub</a>.</p>
-            <p>Sie startet nie von selbst. Willst du sie loswerden: Rechtsklick auf die Krabbe, <em>Beenden</em>, dann die Datei löschen.</p>
+            <p>Sie startet nie von selbst. Willst du sie loswerden: Rechtsklick auf die Krabbe, <em>Beenden</em>, dann die Datei löschen. Übrig bleiben nur ihre Einstellungen und der Eintrag, der Einladungslinks öffnet.</p>
             <p class="js-only">Sie läuft schon, fragt aber nicht?</p>
             <a class="button open js-only" href="#">In der Krabbe öffnen</a>
           </section>

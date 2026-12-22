@@ -63,6 +63,8 @@ public sealed class LobbyWindow : Window
     private readonly Dictionary<string, Button> _playerButtons = new();
     private string? _playersShown;
     private bool _editing; // Name und Aussehen offen: der Rest tritt zurück
+    private bool _tight; // wenig Bildschirmhöhe: kleine Vorschau und kein Erklärsatz, der Platz gehört dem Zubehör
+    private readonly TextBlock _replaceHint = PixelType.Hint("Ein neues Teil ersetzt das alte.", new Thickness(0, 0, 0, 2));
     private bool _lookOnly; // nur fürs Aussehen geöffnet (Menü): "Fertig" schließt das Fenster
     private StackPanel _shareBlock = null!;
     private bool? _friendsHere;
@@ -155,7 +157,7 @@ public sealed class LobbyWindow : Window
             if (e.Key != Key.Enter) return;
             e.Handled = true;
             var main = _offer != null ? _joinBtn! : _newBtn!;
-            if (_firstVisit && main.IsEnabled) main.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (_firstVisit && !_editing && main.IsEnabled) main.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             else ApplyIdentity();
         };
         _name.LostFocus += (_, _) => ApplyIdentity();
@@ -182,7 +184,7 @@ public sealed class LobbyWindow : Window
         _lookPanel.Children.Add(PixelType.Label("Farbe", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_swatches);
         _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
-        _lookPanel.Children.Add(PixelType.Hint("Ein neues Teil ersetzt das alte.", new Thickness(0, 0, 0, 2)));
+        _lookPanel.Children.Add(_replaceHint);
         // 49 Teile sind viel zum Rollen: ein Klick springt zur Gruppe und stellt die Tastatur gleich hinein.
         var jumps = new WrapPanel { Margin = new Thickness(-6, 0, 0, 2) };
         foreach (var (label, i) in new[] { "Hüte", "Kopf", "Gesicht", "Körper" }.Select((l, i) => (l, i)))
@@ -443,10 +445,17 @@ public sealed class LobbyWindow : Window
     /// <summary>Das Zubehör bekommt die Höhe, die der Bildschirm hergibt: bis zu sechs Reihen, sonst so viele, wie neben dem Rest Platz haben.</summary>
     private void FitHats()
     {
-        _hatScroll.MaxHeight = 0;
-        UpdateLayout();
-        double rest = ActualHeight + 16; // MaxHeight ist die Arbeitsfläche (siehe Native.ShowCentered)
-        _hatScroll.MaxHeight = Math.Clamp(MaxHeight - rest, PixelType.Scaled(120), PixelType.Scaled(480));
+        double Room()
+        {
+            SyncViews();
+            _hatScroll.MaxHeight = 0;
+            UpdateLayout();
+            return MaxHeight - ActualHeight - 16; // MaxHeight ist die Arbeitsfläche (siehe Native.ShowCentered)
+        }
+        _tight = false;
+        double room = Room();
+        if (room < PixelType.Scaled(240)) { _tight = true; room = Room(); }
+        _hatScroll.MaxHeight = Math.Clamp(room, PixelType.Scaled(120), PixelType.Scaled(480));
         UpdateLayout();
         Interop.Native.KeepInWorkArea(this);
     }
@@ -465,8 +474,9 @@ public sealed class LobbyWindow : Window
         _inPanel.Margin = new Thickness(0, headless ? -14 : 0, 0, 0); // ohne Kopf braucht die erste Überschrift keinen Abstand nach oben
         _whoRow.Visibility = !_editing && !inLobby && !_firstVisit ? Visibility.Visible : Visibility.Collapsed;
         _identityIntro.Visibility = inLobby || _editing || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
-        _preview.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
-        _bigPreview.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
+        _preview.Visibility = _editing && !_tight ? Visibility.Collapsed : Visibility.Visible;
+        _bigPreview.Visibility = _editing && !_tight ? Visibility.Visible : Visibility.Collapsed;
+        _replaceHint.Visibility = _tight ? Visibility.Collapsed : Visibility.Visible;
         _title.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
         _editTitle.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -855,7 +865,7 @@ public sealed class LobbyWindow : Window
     private void ShowPlayers()
     {
         var shown = string.Join("\n", _session.Players.Select(p => $"{p.Id}|{p.Name}|{p.Color}|{p.Hat}")
-            .Prepend($"{_settings.Name}|{_settings.Color}|{_settings.Hat}|{_session.Reconnecting}"));
+            .Prepend($"{_settings.Name}|{_settings.Color}|{_settings.Hat}|{_session.Reconnecting}|{_session.CameByInvite}"));
         if (shown == _playersShown) return;
         _playersShown = shown;
         var focused = FocusedKey(_playerButtons);

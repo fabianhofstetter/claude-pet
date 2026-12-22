@@ -460,7 +460,7 @@ public sealed partial class LocalPetWindow : PetWindow
         {
             _offerChoice = null;
             if (answer == true) AnswerOffer(true);
-            else if (answer == false) ShowBubble("Gut, die Einladung wartet in meinem Menü.", 4);
+            else if (answer == false) ShowBubble("Gut, du findest es ganz oben in meinem Menü.", 4);
         };
         ShowChoice(msg, "Nochmal", "Später", choice, // kurz: beide Knöpfe müssen in eine Zeile passen, sonst wird die Blase zu hoch
             spoken: $"Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, ganz oben im Menü: {OfferLabel(_offer!).Replace("_", "")}.");
