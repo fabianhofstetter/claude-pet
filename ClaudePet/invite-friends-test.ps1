@@ -221,13 +221,28 @@ try {
   Start-Pet @{ ServerUrl = "ws://localhost:5099/ws" } "claudepet:http://localhost:5099/j/$c2"
   Check "crab asks" ($null -ne (Find "Du bist eingeladen*"))
   Check "menu 'Einladung annehmen'" (Menu @("Einladung annehmen"))
+  Check "alone in the lobby: says that it will tell" ($null -ne (Find "Du bist drin! Noch ist niemand da.*"))
   Check "joined from the menu" (InLobby $c2)
+  # a failed switch must not cost the lobby one was in
+  Start-Process $exe -ArgumentList "--profile linktest claudepet:http://localhost:5098/j/$c1"
+  Check "asks to switch" ($null -ne (Find "Du bist eingeladen*wechseln*"))
+  Check "menu 'Einladung annehmen' (dead server)" (Menu @("Einladung annehmen"))
+  Check "says that it goes back" ($null -ne (Find "*antwortet nicht*Ich gehe zur*ck in deine Lobby." $null 12))
+  Check "is back in the old lobby" (InLobby $c2)
   Start-Pet @{} "claudepet:http://localhost:5098/j/$c2"
   Check "server does not answer" (Menu @("Einladung annehmen"))
   Check "says so" ($null -ne (Find "Der Server aus der Einladung antwortet nicht*" $null 12))
+  Check "offers another try" ($null -ne (Find "Nochmal versuchen" "Button"))
   Check "the invite is still in the window" ((Menu @("Lobby *")) -and $null -ne (Find "Beitreten" "Button") -and $null -ne (Find "Nein danke" "Button"))
   Check "click 'Nein danke'" (Click "Nein danke")
   Check "the invite is gone" ((Menu @("Lobby *")) -and $null -ne (Find "Link einf*gen" "Button") -and $null -eq (Find "Beitreten" "Button" 1))
+
+  # 11. straight to color and accessories from the menu, "Fertig" closes the window again
+  Start-Pet @{ ServerUrl = "ws://localhost:5099/ws" }
+  Check "menu 'Aussehen'" (Menu @("Aussehen *"))
+  Check "the picker is open" ($null -ne (Find "Zubeh*r Zylinder" "RadioButton"))
+  Check "click 'Fertig'" (Click "Fertig")
+  Check "the window is closed" ($null -eq (Find "Dein Name" "Edit" 1))
 }
 catch { "ABORTED: $_"; $fail++ } # sonst meldete ein abgebrochener Lauf "All OK"
 finally {

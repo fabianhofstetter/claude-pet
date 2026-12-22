@@ -28,7 +28,7 @@ public static class PixelTheme
             xaml = xaml.Replace("<Grid Width=\"22\" Height=\"22\"", $"<Grid Width=\"{S(22)}\" Height=\"{S(22)}\"")
                        .Replace("<Grid Width=\"40\" Height=\"40\"", $"<Grid Width=\"{S(40)}\" Height=\"{S(40)}\"")
                        .Replace("<Grid Width=\"16\" Height=\"16\"", $"<Grid Width=\"{S(16)}\" Height=\"{S(16)}\"")
-                       .Replace("Margin=\"6,6,6,14\"", $"Margin=\"6,6,6,{S(14)}\"") // Platz fürs Häkchen unter dem Zubehör-Bild
+                       .Replace("Margin=\"2,6,2,14\"", $"Margin=\"2,6,2,{S(14)}\"") // Platz fürs Häkchen unter dem Zubehör-Bild
                        .Replace("ScaleX=\"2\" ScaleY=\"2\"", $"ScaleX=\"{N(unit)}\" ScaleY=\"{N(unit)}\"")
                        .Replace("Property=\"Width\" Value=\"14\"", $"Property=\"Width\" Value=\"{S(14)}\"")
                        .Replace("Property=\"MinWidth\" Value=\"200\"", $"Property=\"MinWidth\" Value=\"{S(200)}\"")

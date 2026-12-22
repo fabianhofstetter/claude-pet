@@ -89,6 +89,15 @@ internal static class Native
     public static void MoveTo(IntPtr hwnd, int x, int y) =>
         SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
+    /// <summary>Schiebt ein gewachsenes Fenster so weit hoch, dass sein unterer Rand im Bild bleibt.</summary>
+    public static void KeepInWorkArea(Window w)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return;
+        var work = MonitorAt(new System.Drawing.Point((r.Left + r.Right) / 2, r.Top)).Work;
+        if (r.Bottom > work.Bottom) MoveTo(hwnd, r.Left, Math.Max(work.Top, work.Bottom - (r.Bottom - r.Top)));
+    }
+
     /// <summary>
     /// Öffnet ein Fenster mittig auf dem Arbeitsbereich dieses Monitors. Erst wird es dorthin gelegt, dann gezeigt:
     /// so entsteht es gleich mit der Skalierung dieses Monitors und springt nicht von einem zum anderen.

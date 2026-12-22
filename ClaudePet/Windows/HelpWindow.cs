@@ -28,7 +28,7 @@ public sealed class HelpWindow : Window
             rows.Add(("Zum anderen Monitor", "Ich wohne jetzt dort"));
         rows.Add(("Tippen (irgendwo)", typingOn ? "Scheren wackeln, ich zähle" : "Aus (an: Menü, „Tippen“)"));
         rows.Add(("60 Sekunden nichts tun", "Ich schlafe ein (Zzz)"));
-        rows.Add(("Rechtsklick", "Mein Menü: Lobby, Verstecken …"));
+        rows.Add(("Rechtsklick", "Mein Menü: Aussehen, Lobby …"));
         return rows.ToArray();
     }
 
@@ -90,6 +90,8 @@ public sealed class HelpWindow : Window
         // Was man selten nachschlägt, ist zugeklappt: so passt die Hilfe auch auf kleine Bildschirme.
         Section(root, "Wo wohne ich?",
             "Auch im Symbol neben der Uhr (ggf. unter ^, per Tastatur: Windows-Taste + B). Ein Klick darauf holt mich aus dem Versteck.");
+        Section(root, "Was ziehe ich an?",
+            $"Rechtsklick, dann „Aussehen …“: {PetColors.All.Count()} Farben und {Accessories.All.Length} Hüte, Brillen und mehr.");
         Fold(root, "Lobby", Bullets(
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Mit „Freunde einladen“ kopiere ich dir einen Link zum Verschicken. Hast du selbst einen bekommen, klick ihn an, dann frage ich, ob du beitreten willst.",
             "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",

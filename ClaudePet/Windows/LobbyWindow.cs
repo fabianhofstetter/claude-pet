@@ -27,19 +27,21 @@ public sealed class LobbyWindow : Window
     private readonly Action _declineOffer;
 
     private readonly TextBox _name, _chat;
-    private readonly Image _preview = MakePreview();
+    private readonly Image _preview = MakePreview(3), _bigPreview = MakePreview(4); // groß beim Aussuchen: dort zählt jedes Pixel des Zubehörs
 
-    private static Image MakePreview()
+    private static Image MakePreview(int unit)
     {
         var img = new Image();
-        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 3);
+        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, PixelType.Unit(unit));
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
         return img;
     }
     // Zehn Farben passen nicht in eine Zeile: 5 × 46 DIP (Feld 40 + Abstand 6) bricht genau in 5 + 5, statt 7 + 3.
     private readonly WrapPanel _swatches = new() { Width = PixelType.Scaled(5 * 46), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly StackPanel _hats = new() { Margin = new Thickness(4) };
-    // Kopf mit Vorschau und "Fertig" bleiben stehen, nur das Zubehör rollt; die Höhe schneidet die dritte Reihe an, damit man es sieht.
-    private readonly ScrollViewer _hatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(196), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
+    private readonly List<(FrameworkElement Heading, UniformGrid Tiles)> _hatGroups = new();
+    // Kopf mit Vorschau und "Fertig" bleiben stehen, nur das Zubehör rollt; wie hoch, richtet sich nach dem Bildschirm (siehe FitHats).
+    private readonly ScrollViewer _hatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
@@ -61,12 +63,13 @@ public sealed class LobbyWindow : Window
     private readonly Dictionary<string, Button> _playerButtons = new();
     private string? _playersShown;
     private bool _editing; // Name und Aussehen offen: der Rest tritt zurück
+    private bool _lookOnly; // nur fürs Aussehen geöffnet (Menü): "Fertig" schließt das Fenster
     private StackPanel _shareBlock = null!;
     private bool? _friendsHere;
     private DockPanel _whoRow = null!;
     private bool _firstVisit; // Name noch nie bestätigt: nur das Namensfeld, ohne "Du bist …"-Zeile
     private readonly TextBlock _playersHeader, _status;
-    private readonly Button _joinBtn, _declineBtn, _newBtn, _copyBtn;
+    private readonly Button _joinBtn, _declineBtn, _newBtn, _copyBtn, _dressBtn;
     private const string InviteLabel = "Freunde einladen";
     private readonly DispatcherTimer _copyReset = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly TextBlock _outNote, _inviteHint;
@@ -98,14 +101,20 @@ public sealed class LobbyWindow : Window
         PixelTheme.Apply(this);
         Icon = CrabIcon.WindowIcon();
         // Esc geht eine Stufe zurück: erst aus dem Bearbeiten, dann zu.
-        KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (_editing) SetEditing(false); else Close(); };
-        RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            if (_editing) { _name!.Text = _appliedName; DoneEditing(); } // ein halb getippter Name gilt nicht
+            else Close();
+        };
 
         var root = new StackPanel { Margin = new Thickness(20) };
         Content = root;
 
         // Kopf mit Vorschau: die Krabbe jubelt, solange das Fenster offen ist (außer Windows hat Animationen abgeschaltet)
         _head.Children.Add(_preview);
+        _head.Children.Add(_bigPreview);
         // Titel in der Krabben-Pixelschrift (Raster wie das Sprite daneben); Screenreader bekommen den Klartext als Überschrift.
         var title = PixelFont.Create("Krabben-Lobby", Palette.Ink, PixelType.Unit(3));
         title.VerticalAlignment = VerticalAlignment.Center;
@@ -158,7 +167,7 @@ public sealed class LobbyWindow : Window
         who.Inlines.Add(new Run("Du bist "));
         who.Inlines.Add(_nameRun);
         _editBtn = new Button { Content = EditLabel, Style = (Style)FindResource("QuietButton"), Margin = new Thickness(8, 0, 0, 0) };
-        AutomationProperties.SetName(_editBtn, "Name, Farbe und Zubehör deiner Krabbe ändern");
+        AutomationProperties.SetName(_editBtn, EditName);
         DockPanel.SetDock(_editBtn, Dock.Right);
         _editBtn.Click += (_, _) => SetEditing(true);
         _whoRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -173,6 +182,25 @@ public sealed class LobbyWindow : Window
         _lookPanel.Children.Add(PixelType.Label("Farbe", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_swatches);
         _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
+        _lookPanel.Children.Add(PixelType.Hint("Ein neues Teil ersetzt das alte.", new Thickness(0, 0, 0, 2)));
+        // 49 Teile sind viel zum Rollen: ein Klick springt zur Gruppe und stellt die Tastatur gleich hinein.
+        var jumps = new WrapPanel { Margin = new Thickness(-6, 0, 0, 2) };
+        foreach (var (label, i) in new[] { "Hüte", "Kopf", "Gesicht", "Körper" }.Select((l, i) => (l, i)))
+        {
+            var jump = new Button { Content = label, Style = (Style)FindResource("QuietButton"), Margin = new Thickness(0, 0, 6, 0) };
+            AutomationProperties.SetName(jump, label + ": dorthin springen");
+            jump.Click += (_, _) =>
+            {
+                var (heading, tiles) = _hatGroups[i];
+                _hatScroll.ScrollToVerticalOffset(heading.TranslatePoint(default, _hats).Y);
+                _hatScroll.UpdateLayout(); // erst rollen: der Fokus schöbe sonst nur bis zur ersten Reihe
+                tiles.Children[0].Focus();
+            };
+            jumps.Children.Add(jump);
+        }
+        KeyboardNavigation.SetTabNavigation(jumps, KeyboardNavigationMode.Once);
+        KeyboardNavigation.SetDirectionalNavigation(jumps, KeyboardNavigationMode.Contained);
+        _lookPanel.Children.Add(jumps);
         // Ein Tab-Halt für alle statt einer je Teil: darin geht es mit den Pfeiltasten weiter.
         KeyboardNavigation.SetTabNavigation(_hats, KeyboardNavigationMode.Once);
         KeyboardNavigation.SetDirectionalNavigation(_hats, KeyboardNavigationMode.Contained);
@@ -181,15 +209,15 @@ public sealed class LobbyWindow : Window
         _editPanel.Children.Add(_lookPanel);
         // Der Ausweg steht am Ende, wo man nach dem Aussuchen ankommt, und ist der einzige Hauptknopf dieser Ansicht.
         _doneBtn = new Button { Content = DoneLabel, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 16, 0, 0), Visibility = Visibility.Collapsed };
-        _doneBtn.Click += (_, _) => SetEditing(false);
+        _doneBtn.Click += (_, _) => DoneEditing();
         _editPanel.Children.Add(_doneBtn);
         _identityPanel.Children.Add(_editPanel);
         BuildSwatches();
         BuildHats();
         // Beim ersten Mal steht das Namensfeld offen: sonst heißen vier Freunde alle "Krabbe", ohne dass es jemand je gesehen hat.
-        // Farbe hat der Rundgang schon gefragt, Zubehör findet, wer "Ändern" öffnet: so bleibt die Einladung ohne Scrollen im Bild.
+        // Farbe hat der Rundgang schon gefragt, Zubehör steht im Menü unter "Aussehen …": so bleibt die Einladung ohne Scrollen im Bild.
         // Nur das Feld mit Beschriftung: kein "Du bist Krabbe" über "Krabbe" im Feld und kein "Fertig", bevor man etwas getan hat.
-        // Einladen oder Beitreten bestätigt den Namen; dann wird daraus die Zeile "Du bist … · Ändern" (siehe Refresh).
+        // Einladen oder Beitreten bestätigt den Namen; dann wird daraus die Zeile "Du bist …" (siehe Refresh).
         if (!settings.NameChosen)
         {
             _firstVisit = true;
@@ -237,6 +265,10 @@ public sealed class LobbyWindow : Window
         AutomationProperties.SetLiveSetting(_copyBtn, AutomationLiveSetting.Polite);
         _copyBtn.Click += (_, _) => InviteFriends();
         _copyReset.Tick += (_, _) => { _copyReset.Stop(); _copyBtn.Content = InviteLabel; };
+        // Wer eingeladen wurde und als Erster da ist, wartet auf den Gastgeber: solange gibt es etwas Schöneres zu tun als weiter einzuladen.
+        _dressBtn = new Button { Content = "Krabbe anziehen", Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 0, 0, 10) };
+        _dressBtn.Click += (_, _) => SetEditing(true);
+        _inviteBlock.Children.Add(_dressBtn);
         _inviteBlock.Children.Add(_copyBtn);
         _inviteHint = PixelType.Hint("", new Thickness(0, 6, 0, 0)); // Text setzt Refresh: eine Adresse nur für diesen Rechner ist eine Falle für Freunde
         _inviteBlock.Children.Add(_inviteHint);
@@ -359,29 +391,64 @@ public sealed class LobbyWindow : Window
         _name.SelectAll();
     }
 
-    private const string EditLabel = "Ändern", DoneLabel = "Fertig";
+    private const string EditLabel = "Aussehen ändern", EditName = EditLabel + ": Name, Farbe und Zubehör", DoneLabel = "Fertig";
+
+    /// <summary>Aus dem Menü gleich zu Farbe und Zubehör.</summary>
+    /// <param name="closeAfter">Das Fenster ist nur dafür aufgegangen.</param>
+    public void EditLook(bool closeAfter)
+    {
+        if (_editing) return;
+        _lookOnly = closeAfter;
+        SetEditing(true);
+    }
+
+    /// <summary>Das Fenster soll die Lobby zeigen, auch wenn es fürs Aussehen aufging.</summary>
+    public void ShowLobby()
+    {
+        if (_lookOnly && _editing) SetEditing(false);
+        _lookOnly = false;
+    }
+
+    private void DoneEditing()
+    {
+        if (_lookOnly) { ApplyIdentity(); Close(); }
+        else SetEditing(false);
+    }
 
     /// <summary>Name und Farbe auf- oder zuklappen; der Fokus folgt, damit er nicht ins Leere fällt.</summary>
     private void SetEditing(bool on)
     {
         _editing = on;
-        _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        if (on) _lookPanel.Visibility = Visibility.Visible; // das erste Öffnen zeigt nur den Namen, "Ändern" danach alles
+        // Vor der ersten Lobby steht das Namensfeld auch ohne Bearbeiten offen, dann aber ohne Farbe und Zubehör.
+        _editPanel.Visibility = on || _firstVisit ? Visibility.Visible : Visibility.Collapsed;
+        _lookPanel.Visibility = on || !_firstVisit ? Visibility.Visible : Visibility.Collapsed;
         _doneBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on)
         {
             SyncViews();
-            UpdateLayout();
-            _hats.Children.OfType<UniformGrid>().SelectMany(g => g.Children.OfType<RadioButton>()).FirstOrDefault(b => b.IsChecked == true)?.BringIntoView();
-            FocusName();
+            FitHats();
+            // Der Fokus rollt auch hin: man sieht sofort, was die Krabbe trägt.
+            _hatGroups.SelectMany(g => g.Tiles.Children.OfType<RadioButton>()).FirstOrDefault(b => b.IsChecked == true)?.Focus();
         }
         else
         {
             ApplyIdentity();
             Refresh(); // die eigene Zeile trägt den neuen Namen
             UpdateLayout();
-            (_session.InLobby ? _selfEdit : _editBtn)?.Focus();
+            if (_firstVisit) FocusName();
+            else (_session.InLobby ? _selfEdit : _editBtn)?.Focus();
         }
+    }
+
+    /// <summary>Das Zubehör bekommt die Höhe, die der Bildschirm hergibt: bis zu sechs Reihen, sonst so viele, wie neben dem Rest Platz haben.</summary>
+    private void FitHats()
+    {
+        _hatScroll.MaxHeight = 0;
+        UpdateLayout();
+        double rest = ActualHeight + 16; // MaxHeight ist die Arbeitsfläche (siehe Native.ShowCentered)
+        _hatScroll.MaxHeight = Math.Clamp(MaxHeight - rest, PixelType.Scaled(120), PixelType.Scaled(480));
+        UpdateLayout();
+        Interop.Native.KeepInWorkArea(this);
     }
 
     /// <summary>
@@ -397,6 +464,9 @@ public sealed class LobbyWindow : Window
         _inPanel.Visibility = inLobby && !_editing ? Visibility.Visible : Visibility.Collapsed;
         _inPanel.Margin = new Thickness(0, headless ? -14 : 0, 0, 0); // ohne Kopf braucht die erste Überschrift keinen Abstand nach oben
         _whoRow.Visibility = !_editing && !inLobby && !_firstVisit ? Visibility.Visible : Visibility.Collapsed;
+        _identityIntro.Visibility = inLobby || _editing || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
+        _preview.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
+        _bigPreview.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
         _title.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
         _editTitle.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -469,7 +539,6 @@ public sealed class LobbyWindow : Window
         _friendsHere = friends;
         _talkBlock.Visibility = friends ? Visibility.Visible : Visibility.Collapsed;
         _shareBlock.Visibility = _talkBlock.Visibility; // wem die Scheren gezeigt würden, ist allein niemand da
-        _copyBtn.Style = (Style)FindResource(friends ? (object)typeof(Button) : "PrimaryButton");
         _inviteBlock.Margin = new Thickness(0, friends ? 14 : 12, 0, 0);
         SyncShares();
     }
@@ -483,6 +552,7 @@ public sealed class LobbyWindow : Window
     public void OfferInvite(string link, string lead)
     {
         if (_session.InLobby || Invite.Parse(link).Server == null) return;
+        ShowLobby();
         if (_editing) SetEditing(false); // sonst läge die Einladung unsichtbar hinter Farbe und Zubehör
         _offer = link;
         _offerLead.Text = lead;
@@ -607,9 +677,9 @@ public sealed class LobbyWindow : Window
             foreach (int eye in new[] { 6 + CrabSprites.Pad, 13 + CrabSprites.Pad }) // Augen einen Pixel kleiner, sonst wachsen Braue und Auge zusammen
                 if (_settings.Hat != "brille" && grid[eye, 7 + CrabSprites.Pad] == 'D') grid[eye, 7 + CrabSprites.Pad] = 'O';
             foreach (var (x, y) in new[] { (5, 6), (6, 6), (7, 5), (12, 5), (13, 6), (14, 6), (8, 11), (9, 10), (10, 10), (11, 11) })
-                if (grid[x + CrabSprites.Pad, y + CrabSprites.Pad] == 'O') grid[x + CrabSprites.Pad, y + CrabSprites.Pad] = 'D'; // nie übers Zubehör malen
+                if (grid[x + CrabSprites.Pad, y + CrabSprites.Pad] is 'O' or 'S') grid[x + CrabSprites.Pad, y + CrabSprites.Pad] = 'D'; // nie übers Zubehör malen
         }
-        _preview.Source = SpriteRenderer.Create(grid, PetColors.Palette(_settings.Color));
+        _preview.Source = _bigPreview.Source = SpriteRenderer.Create(grid, PetColors.Palette(_settings.Color));
     }
 
     private void DrawEmoteIcons()
@@ -657,15 +727,19 @@ public sealed class LobbyWindow : Window
     private void BuildHats()
     {
         _hats.Children.Clear();
-        Fill(null, Accessories.All.Where(a => a.Spot == Spot.Hat).Select(a => ((string?)a.Key, a.Label)).Prepend((null, "Keins")));
+        _hatGroups.Clear();
+        Fill("Hüte", Accessories.All.Where(a => a.Spot == Spot.Hat).Select(a => ((string?)a.Key, a.Label)).Prepend((null, "Keins")));
         foreach (var (spot, heading) in new[] { (Spot.Top, "Auf dem Kopf"), (Spot.Face, "Gesicht"), (Spot.Body, "Körper") })
             Fill(heading, Accessories.All.Where(a => a.Spot == spot).Select(a => ((string?)a.Key, a.Label)));
     }
 
-    private void Fill(string? heading, IEnumerable<(string? Key, string Label)> choices)
+    private void Fill(string heading, IEnumerable<(string? Key, string Label)> choices)
     {
-        if (heading != null) _hats.Children.Add(PixelType.Hint(heading, new Thickness(0, 12, 0, 0)));
+        var title = PixelType.Hint(heading, new Thickness(0, _hatGroups.Count == 0 ? 0 : 12, 0, 0));
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+        _hats.Children.Add(title);
         var tiles = new UniformGrid { Columns = 4 };
+        _hatGroups.Add((title, tiles));
         _hats.Children.Add(tiles);
         var style = (Style)FindResource("PictureChoice");
         foreach (var (key, label) in choices)
@@ -703,10 +777,9 @@ public sealed class LobbyWindow : Window
     {
         DrawPreview();
         bool inLobby = _session.InLobby;
-        _identityIntro.Visibility = inLobby || _settings.NameChosen ? Visibility.Collapsed : Visibility.Visible; // wer schon in einer Lobby war, weiß, was das ist
         if (_firstVisit && _settings.NameChosen)
         {
-            // Name bestätigt (eingeladen oder beigetreten): das Feld klappt zur Zeile "Du bist … · Ändern" zusammen.
+            // Name bestätigt (eingeladen oder beigetreten): das Feld klappt zur Zeile "Du bist …" zusammen.
             _firstVisit = false;
             _editPanel.Visibility = Visibility.Collapsed;
             _editPanel.Margin = new Thickness(0, 6, 0, 0);
@@ -716,13 +789,17 @@ public sealed class LobbyWindow : Window
         if (inLobby)
         {
             ClearInvite(); // beigetreten, hier oder über die Frage der Krabbe
-            ArrangeIn(friends: _session.Players.Count > 0);
+            bool friends = _session.Players.Count > 0;
+            bool waiting = !friends && _session.CameByInvite; // eingeladen, aber der Gastgeber ist noch nicht da
+            ArrangeIn(friends);
+            _dressBtn.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            _copyBtn.Style = (Style)FindResource(friends || waiting ? (object)typeof(Button) : "PrimaryButton");
             bool localOnly = Invite.IsLocalOnly(_session.Server);
             _inviteHint.Text = localOnly
                 ? "Achtung: Die Server-Adresse zeigt auf diesen Rechner (localhost). Freunde kommen damit nicht in die Lobby."
                 : "Schick den Link deinen Freunden. Ein Klick darauf bringt sie her.";
             // Mit Freunden in der Lobby ist die Erklärung erledigt; nur die Warnung bleibt.
-            _inviteHint.Visibility = localOnly || _session.Players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _inviteHint.Visibility = localOnly || (!friends && !waiting) ? Visibility.Visible : Visibility.Collapsed;
             Mark(_inviteHint, localOnly);
             int count = _session.Players.Count + 1;
             // Ohne Verbindung wissen wir nicht, wer da ist: keine Zahl und kein "Noch niemand da", die beides falsch behaupteten.
@@ -789,7 +866,7 @@ public sealed class LobbyWindow : Window
         if (_session.Reconnecting)
             _playerList.Children.Add(PixelType.Hint("Die anderen sind gleich wieder da, sobald die Verbindung steht.", new Thickness(0, 6, 0, 0)));
         else if (_session.Players.Count == 0)
-            _playerList.Children.Add(PixelType.Hint("Noch niemand da.", new Thickness(0, 6, 0, 0)));
+            _playerList.Children.Add(PixelType.Hint(_session.CameByInvite ? "Du bist drin! Noch ist niemand da. Ich sage Bescheid, sobald jemand kommt." : "Noch niemand da.", new Thickness(0, 6, 0, 0)));
         Refocus(_playerButtons, focused, _selfEdit);
     }
 
@@ -820,10 +897,10 @@ public sealed class LobbyWindow : Window
     }
 
     /// <summary>Spielerzeile mit der Mini-Krabbe in der Farbe des Spielers statt eines bunten Quadrats.</summary>
-    /// <param name="id">Id des Spielers; bei einem selbst null: statt des Aktionsmenüs steht dort "Ändern".</param>
+    /// <param name="id">Id des Spielers; bei einem selbst null: statt des Aktionsmenüs steht dort "Aussehen ändern".</param>
     private UIElement PlayerRow(string name, string color, string? hat, string? id)
     {
-        var row = new DockPanel(); // ohne Abstand: die Krabben haben selbst Luft, und der Chat braucht die Höhe
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) }; // knapp, der Chat braucht die Höhe: nur so viel, dass Hörner nicht an der Krabbe darüber kleben
         if (id != null)
         {
             // Dieselben Aktionen wie der Rechtsklick auf die Krabbe, aber auch per Tastatur erreichbar.
@@ -846,7 +923,7 @@ public sealed class LobbyWindow : Window
         {
             _selfEdit = new Button { Content = EditLabel, Style = (Style)FindResource("QuietButton"), Margin = new Thickness(8, 0, 0, 0) };
             _playerButtons[""] = _selfEdit;
-            AutomationProperties.SetName(_selfEdit, "Name, Farbe und Zubehör deiner Krabbe ändern");
+            AutomationProperties.SetName(_selfEdit, EditName);
             _selfEdit.Click += (_, _) => SetEditing(true);
             DockPanel.SetDock(_selfEdit, Dock.Right);
             row.Children.Add(_selfEdit);
@@ -872,7 +949,7 @@ public sealed class LobbyWindow : Window
             _miniCrabs[key] = src = bmp;
         }
         var img = new Image { Source = src };
-        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, 2);
+        PixelType.SnapPixels(img, CrabSprites.W, CrabSprites.H, PixelType.Unit(2));
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
         return img;
     }

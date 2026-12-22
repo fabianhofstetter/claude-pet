@@ -157,11 +157,20 @@ public sealed partial class LocalPetWindow : PetWindow
         _session.FriendArrived += name => ShowBubble($"{name} ist da!", 4);
         _session.Error += msg =>
         {
+            bool answered = _sayArrived; // der Versuch kam von einem Ja auf eine Einladung
             _sayArrived = false;
             if (msg == LobbySession.GoneText && _offer?.Code == _session.RequestedCode) OfferDone();
+            if (_leftLobby != null)
+            {
+                // Der Wechsel hat nicht geklappt: zurück, sobald die Sitzung frei ist (siehe OnSessionChanged).
+                (_goBack, _leftLobby) = (_leftLobby, null);
+                ShowBubble(msg + " Ich gehe zurück in deine Lobby.", 6, BubbleLevel.Important);
+                return;
+            }
             // Ist das Lobby-Fenster offen, steht der Fehler dort neben dem Feld, das man ändern muss.
             if (_lobbyWindow is { IsLoaded: true }) return;
-            ShowBubble(msg, 6, BubbleLevel.Important);
+            if (answered && _offer != null) AskAgain(msg);
+            else ShowBubble(msg, 6, BubbleLevel.Important);
         };
         _session.Changed += OnSessionChanged;
 
@@ -363,6 +372,7 @@ public sealed partial class LocalPetWindow : PetWindow
     private Offer? _offer; // steht auch im Menü und im Lobby-Fenster, bis sie beantwortet ist: eine Blase ist schnell verpasst
     private Action<bool?>? _offerChoice; // die offene Frage dazu in der Blase
     private string? _downloadInvite; // kam mit dem Download dieser exe (siehe OpenDownloadInvite)
+    private (string Code, string Server)? _leftLobby, _goBack; // die Lobby vor einem Wechsel, und ob es dorthin zurückgehen soll
     private bool _sayArrived; // nach einem Ja sagt die Krabbe, wer da ist: ohne Lobby-Fenster sähe man in einer leeren Lobby sonst nichts
 
     /// <summary>
@@ -443,6 +453,20 @@ public sealed partial class LocalPetWindow : PetWindow
         (_offer, _offerChoice) = (offer, choice); // erst danach: eine ältere offene Frage räumt beim Verdrängen ihren eigenen Merker ab
     }
 
+    /// <summary>Der Beitritt hat nicht geklappt, die Einladung gilt noch: gleich nochmal oder später aus dem Menü.</summary>
+    private void AskAgain(string msg)
+    {
+        Action<bool?> choice = answer =>
+        {
+            _offerChoice = null;
+            if (answer == true) AnswerOffer(true);
+            else if (answer == false) ShowBubble("Gut, die Einladung wartet in meinem Menü.", 4);
+        };
+        ShowChoice(msg, "Nochmal versuchen", "Später", choice,
+            spoken: $"Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, ganz oben im Menü: {OfferLabel(_offer!).Replace("_", "")}.");
+        _offerChoice = choice;
+    }
+
     private static string OfferLabel(Offer offer) => offer.Back ? "Zu_rück in deine Lobby" : "E_inladung annehmen";
 
     /// <summary>Die Antwort auf die wartende Einladung, aus Blase, Menü oder Lobby-Fenster.</summary>
@@ -487,15 +511,24 @@ public sealed partial class LocalPetWindow : PetWindow
 
     private async Task JoinInviteAsync(string code, string server)
     {
-        if (_session.InLobby) await _session.LeaveAsync(forget: false); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
+        if (_session.Busy) return;
+        _leftLobby = null;
+        if (_session.InLobby)
+        {
+            var old = (_session.Code!, _session.Server);
+            await _session.LeaveAsync(forget: false); // erst raus: sonst verbindet sich die Sitzung beim Server-Wechsel in die alte Lobby zurück
+            _leftLobby = old;
+        }
         _sayArrived = true;
+        // Bis zur Antwort können Sekunden vergehen; ein offenes Lobby-Fenster zeigt "Verbinde …" selbst. 18 s: länger wartet die Sitzung nie.
+        if (_lobbyWindow is not { IsLoaded: true }) ShowBubble("Ich klopfe an …", 18);
         await _session.JoinAsync(code, server);
     }
 
     /// <summary>"Du bist drin! Tom und Lea sind hier."</summary>
     private static string ArrivedText(IReadOnlyList<string> names) => "Du bist drin! " + names.Count switch
     {
-        0 => "Gerade ist sonst niemand da.",
+        0 => "Noch ist niemand da. Ich sage Bescheid, sobald jemand kommt.",
         1 => $"{names[0]} ist hier.",
         2 => $"{names[0]} und {names[1]} sind hier.",
         _ => $"{names[0]}, {names[1]} und {names.Count - 2} mehr sind hier.",
@@ -684,7 +717,7 @@ public sealed partial class LocalPetWindow : PetWindow
         if (_tour == Tour.Color)
         {
             // Zufällig vergeben ist die Farbe schon (AppSettings): wer nichts wählt, behält sie.
-            ShowColorChoice("Welche Farbe soll ich haben? Geht später auch unter „Lobby …“.", _settings.Color, key =>
+            ShowColorChoice("Welche Farbe soll ich haben? Geht später auch unter „Aussehen …“.", _settings.Color, key =>
             {
                 Interact();
                 if (key != null && key != _settings.Color)
@@ -694,7 +727,7 @@ public sealed partial class LocalPetWindow : PetWindow
                     SetColor(key);
                 }
                 if (_tour == Tour.Color) NextTourStep(1.5, done: key != null); // beim Rechtsklick ging es schon weiter
-            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Lobby, dort Ändern.");
+            }, spoken: "Zum Antworten ohne Maus: Windows-Taste plus B, Krabben-Symbol öffnen, im Menü Aussehen.");
             _tourAt = double.MaxValue; // auf die Antwort warten
             return;
         }
@@ -789,12 +822,21 @@ public sealed partial class LocalPetWindow : PetWindow
         }
         else if (!_session.Reconnecting) _reconnectShown = false;
 
+        if (_goBack is { } back && !_session.Busy)
+        {
+            _goBack = null;
+            if (!_session.InLobby) _ = _session.JoinAsync(back.Code, back.Server);
+            return;
+        }
+
         if (_session.InLobby && _session.Code == _offer?.Code) OfferDone();
         if (_session.InLobby && _sayArrived)
         {
             _sayArrived = false;
+            _leftLobby = null;
             // Das offene Lobby-Fenster zeigt es selbst.
-            if (_lobbyWindow is not { IsLoaded: true }) ShowBubble(ArrivedText(_session.Players.Select(p => p.Name).ToList()), 5);
+            if (_lobbyWindow is { IsLoaded: true }) { if (!Asking) HideBubble(); }
+            else ShowBubble(ArrivedText(_session.Players.Select(p => p.Name).ToList()), 5);
         }
 
         // Beim ersten Freund einmal zeigen, was mit fremden Krabben geht; ein Rundgang oder eine Frage hat Vorrang, dann beim nächsten Mal.
@@ -942,6 +984,7 @@ public sealed partial class LocalPetWindow : PetWindow
         if (Native.Monitors().Count > 1)
             items.Insert(1, MenuEntry.Item("Auf den _anderen Bildschirm", MoveToNextMonitor));
 
+        items.Add(MenuEntry.Item("Ausse_hen …", OpenLook));
         items.Add(MenuEntry.Item("_So geht's", OpenHelp));
 
         if (LastBubble != null)
@@ -1162,6 +1205,22 @@ public sealed partial class LocalPetWindow : PetWindow
     private void OpenLobbyWindow()
     {
         if (_settings.Frozen) return; // dort könnte man die Lobby verlassen, die die neue Instanz gleich wieder betritt
+        RaiseLobbyWindow();
+        _lobbyWindow!.ShowLobby();
+        if (_offer != null) _lobbyWindow.OfferInvite(Invite.Token(_offer.Code, _offer.Server), _offer.Text);
+    }
+
+    /// <summary>Farbe und Zubehör direkt aus dem Menü, ohne Umweg über die Lobby: "Fertig" schließt das Fenster dann wieder.</summary>
+    private void OpenLook()
+    {
+        if (_settings.Frozen) return;
+        bool wasOpen = _lobbyWindow is { IsLoaded: true };
+        RaiseLobbyWindow();
+        _lobbyWindow!.EditLook(closeAfter: !wasOpen);
+    }
+
+    private void RaiseLobbyWindow()
+    {
         Interact();
         if (_lobbyWindow is { IsLoaded: true })
         {
@@ -1174,6 +1233,5 @@ public sealed partial class LocalPetWindow : PetWindow
             Native.ShowCentered(_lobbyWindow, Monitor);
             _lobbyWindow.Activate();
         }
-        if (_offer != null) _lobbyWindow.OfferInvite(Invite.Token(_offer.Code, _offer.Server), _offer.Text);
     }
 }

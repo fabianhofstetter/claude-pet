@@ -131,6 +131,8 @@ public sealed class LobbySession
 
     /// <summary>Die Meldung, wenn es die Lobby einer Einladung nicht mehr gibt: daran erkennen Krabbe und Fenster, dass sie erledigt ist.</summary>
     public const string GoneText = "Diese Lobby gibt es nicht mehr. Frag nach einem neuen Link.";
+    /// <summary>Über eine Einladung gekommen, nicht über "Freunde einladen": wer als Gast allein ist, wartet auf den Gastgeber.</summary>
+    public bool CameByInvite { get; private set; }
     /// <summary>Der Code des letzten Beitrittsversuchs.</summary>
     public string? RequestedCode => _requestedCode;
     private int _attempt;
@@ -146,6 +148,7 @@ public sealed class LobbySession
         LastError = null;
         _pendingServer = inviteServer?.Trim();
         _requestedCode = request.Code;
+        CameByInvite = inviteServer != null && request.Code != _settings.LastLobbyCode; // zurück in die gemerkte Lobby ist keine Einladung
         int attempt = ++_attempt;
         Changed?.Invoke();
         if (!await EnsureConnectedAsync(reportErrors: true, server: _pendingServer))
