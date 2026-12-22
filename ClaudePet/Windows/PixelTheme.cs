@@ -376,7 +376,7 @@ public static class PixelTheme
           <Grid Background="Transparent" SnapsToDevicePixels="True">
             <Rectangle x:Name="Overlay" Fill="#3A2A22" Opacity="0"/>
             <Border x:Name="Ring" BorderBrush="#3A2A22" BorderThickness="2" Visibility="Collapsed"/>
-            <ContentPresenter Margin="6,6,6,14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <ContentPresenter Margin="2,6,2,14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             <Path x:Name="Check" Visibility="Collapsed" Width="14" Height="10" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                   Margin="0,0,4,4" Fill="#3A2A22" RenderOptions.EdgeMode="Aliased"
                   Data="M6,0h1v1h-1z M5,1h2v1h-2z M0,2h1v1h-1z M4,2h2v1h-2z M0,3h2v1h-2z M3,3h2v1h-2z M1,4h3v1h-3z"/>

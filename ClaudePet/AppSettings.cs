@@ -12,7 +12,7 @@ public sealed class AppSettings
     // Kein Windows-Login-Name als Vorgabe: Er würde sonst unbemerkt an fremde Lobbys gehen.
     public string Name { get; set; } = "Krabbe";
     public string Color { get; set; } = "orange";
-    /// <summary>Zubehör der Krabbe (hut, brille, schleife); null = keins.</summary>
+    /// <summary>Zubehör der Krabbe (Schlüssel aus Protocol.Hats); null = keins.</summary>
     public string? Hat { get; set; }
     /// <summary>true, sobald der Name beim Einladen oder Beitreten bestätigt wurde: bis dahin steht das Namensfeld im Lobby-Fenster offen.</summary>
     public bool NameChosen { get; set; }

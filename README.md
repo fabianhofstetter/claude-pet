@@ -58,7 +58,7 @@ Nach einem Neustart fragt die Krabbe **Zurück in deine Lobby?**, wenn du in den
 
 **In der Lobby:** Unter **Etwas sagen** (Lobby-Fenster oder Rechtsklick-Menü) chatten, die Zeile steht bei allen als Sprechblase über deiner Krabbe. Das Lobby-Fenster zeigt darüber die letzten 20 Zeilen zum Nachlesen (nur im Arbeitsspeicher, bis du die Lobby verlässt). Fremde Krabben lassen sich streicheln, woanders absetzen und mit **Doppelklick zwicken**: Sie hüpft und schimpft beim Besitzer. Ein **Rechtsklick auf eine fremde Krabbe** (oder **Aktionen** in der Spielerliste) bietet Streicheln, Zwicken, High-Five, Umarmen, Kitzeln und **Für mich ausblenden**; die Reaktion zeigt der Besitzer bei sich. **Alle tanzen** (Emote-Menü oder Lobby-Fenster) lässt alle 6 Sekunden lang tanzen. Unter **Emote** (Menü oder Lobby-Fenster) gibt es Herz, Lachen, Wütend, Winken, Bäh und Gähnen, dazu **Letzten Satz nachäffen** („hAlLo wEr wIlL …“).
 
-Beim ersten Mal öffnet sich vor dem Einladen oder Beitreten das Lobby-Fenster mit dem Namensfeld: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und Zubehör (Zylinder, Sonnenbrille, Schleife) sehen alle sofort. Reißt deine Verbindung ab, verbindet sich die App von selbst neu. Ein Link gilt, solange jemand in der Lobby ist, und noch 24 Stunden danach.
+Beim ersten Mal öffnet sich vor dem Einladen oder Beitreten das Lobby-Fenster mit dem Namensfeld: So sehen dich die anderen. **Ändern** öffnet es jederzeit, auch mitten in der Lobby (dort an deiner Zeile in der Spielerliste): Name, eine von 10 Farben und eines von 49 Zubehörteilen (Hüte, Brillen, Schal, Schwimmring und mehr) sehen alle sofort. Reißt deine Verbindung ab, verbindet sich die App von selbst neu. Ein Link gilt, solange jemand in der Lobby ist, und noch 24 Stunden danach.
 
 Die Krabben deiner Freunde kannst du streicheln, und sie machen Platz wie deine eigene, wenn die Maus kurz auf ihnen ruht. Sie bleiben weg, bis die Maus die Stelle verlassen hat.
 
@@ -127,7 +127,7 @@ dotnet run --project ClaudePet -- --profile 2
 
 Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`, `invite-test.ps1`.
 
-Einladungen mit der echten App (Debug-Builds von App und Server): `ClaudePet/link-test.ps1`, `lobby-back-test.ps1`, `invite-friends-test.ps1`; das Link-Format allein: `dotnet run --file tests/InviteTests.cs`.
+Einladungen mit der echten App (Debug-Builds von App und Server): `ClaudePet/link-test.ps1`, `lobby-back-test.ps1`, `invite-friends-test.ps1`; das Link-Format allein: `dotnet run --file tests/InviteTests.cs`. Zubehör (Zeichnungen passen ins Raster und zur Liste im Protokoll): `dotnet run --file tests/AccessoryTests.cs`.
 
 Update-Checks: `dotnet run --file tests/UpdaterTests.cs`, und einmal alles echt (zwei Releases bauen, Update anbieten, Neustart, zurück in die Lobby): `ClaudePet/update-test.ps1`, mit `-Corrupt` für einen verfälschten Download.
 

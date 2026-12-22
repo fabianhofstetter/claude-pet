@@ -129,24 +129,15 @@ public static class CrabSprites
             Rect(g, r + 2, ey + 2, r + 3, ey + 2, 'P');
         }
 
-        // Zubehör sitzt über allem und folgt dem Wippen (by0) und dem Blick.
-        switch (hat)
+        // Zubehör sitzt über allem und folgt dem Wippen; was im Gesicht sitzt, auch dem Blick.
+        // Die Augenklappe bleibt stehen: ihr Band reicht über den ganzen Körper.
+        if (Accessories.Find(hat) is { } a)
         {
-            case "hut": // Zylinder mit Band, zwischen den hochgereckten Scheren
-                Rect(g, 5, by0 - 1, 14, by0 - 1, 'T');
-                Rect(g, 7, by0 - 4, 12, by0 - 2, 'T');
-                Rect(g, 7, by0 - 2, 12, by0 - 2, 'H');
-                break;
-            case "brille": // Sonnenbrille: deckt die Augen
-                Rect(g, 5 + p.Look, ey, 8 + p.Look, ey + 1, 'D');
-                Rect(g, 11 + p.Look, ey, 14 + p.Look, ey + 1, 'D');
-                Rect(g, 9 + p.Look, ey, 10 + p.Look, ey, 'D');
-                break;
-            case "schleife": // Schleife links oben auf dem Körper
-                Rect(g, 4, by0 - 2, 5, by0 - 2, 'H');
-                Rect(g, 7, by0 - 2, 8, by0 - 2, 'H');
-                Rect(g, 4, by0 - 1, 8, by0 - 1, 'H');
-                break;
+            int ax = a.X + (a.Spot == Spot.Face && a.Key != "klappe" ? p.Look : 0);
+            int ay = a.Y + (a.Spot == Spot.Body ? by1 : by0);
+            for (int x = 0; x < a.Art.GetLength(0); x++)
+                for (int y = 0; y < a.Art.GetLength(1); y++)
+                    if (a.Art[x, y] != '.') Set(g, ax + x, ay + y, a.Art[x, y]);
         }
         return g;
     }

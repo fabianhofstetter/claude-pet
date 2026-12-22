@@ -36,7 +36,9 @@ public sealed class LobbyWindow : Window
     }
     // Zehn Farben passen nicht in eine Zeile: 5 × 46 DIP (Feld 40 + Abstand 6) bricht genau in 5 + 5, statt 7 + 3.
     private readonly WrapPanel _swatches = new() { Width = PixelType.Scaled(5 * 46), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly UniformGrid _hats = new() { Columns = 4 };
+    private readonly StackPanel _hats = new() { Margin = new Thickness(4) };
+    // Kopf mit Vorschau und "Fertig" bleiben stehen, nur das Zubehör rollt; die Höhe schneidet die dritte Reihe an, damit man es sieht.
+    private readonly ScrollViewer _hatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = PixelType.Scaled(196), Focusable = false, Margin = new Thickness(-4, 0, -4, 0) };
     private TextBlock _identityIntro = null!;
     private string _appliedName; // zuletzt gespeicherter Name: nur eine echte Änderung geht an die Lobby
     private readonly StackPanel _identityPanel = new(), _editPanel = new(), _lookPanel = new();
@@ -156,7 +158,11 @@ public sealed class LobbyWindow : Window
         _lookPanel.Children.Add(PixelType.Label("Farbe", new Thickness(0, 10, 0, 0)));
         _lookPanel.Children.Add(_swatches);
         _lookPanel.Children.Add(PixelType.Label("Zubehör", new Thickness(0, 10, 0, 0)));
-        _lookPanel.Children.Add(_hats);
+        // Ein Tab-Halt für alle statt einer je Teil: darin geht es mit den Pfeiltasten weiter.
+        KeyboardNavigation.SetTabNavigation(_hats, KeyboardNavigationMode.Once);
+        KeyboardNavigation.SetDirectionalNavigation(_hats, KeyboardNavigationMode.Contained);
+        _hatScroll.Content = _hats;
+        _lookPanel.Children.Add(_hatScroll);
         _editPanel.Children.Add(_lookPanel);
         // Der Ausweg steht am Ende, wo man nach dem Aussuchen ankommt, und ist der einzige Hauptknopf dieser Ansicht.
         _doneBtn = new Button { Content = DoneLabel, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 16, 0, 0), Visibility = Visibility.Collapsed };
@@ -337,7 +343,14 @@ public sealed class LobbyWindow : Window
         _editPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) _lookPanel.Visibility = Visibility.Visible; // das erste Öffnen zeigt nur den Namen, "Ändern" danach alles
         _doneBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        if (on) { SyncViews(); UpdateLayout(); _name.Focus(); _name.SelectAll(); }
+        if (on)
+        {
+            SyncViews();
+            UpdateLayout();
+            _hats.Children.OfType<UniformGrid>().SelectMany(g => g.Children.OfType<RadioButton>()).FirstOrDefault(b => b.IsChecked == true)?.BringIntoView();
+            _name.Focus();
+            _name.SelectAll();
+        }
         else
         {
             ApplyIdentity();
@@ -563,10 +576,10 @@ public sealed class LobbyWindow : Window
         var grid = CrabSprites.Compose(pose, _settings.Hat);
         if (_session.LastError != null) // Brauen innen hochgezogen, Mundwinkel unten: "Augen zu" allein sah verschlafen aus
         {
-            if (_settings.Hat != "brille") // Augen einen Pixel kleiner, sonst wachsen Braue und Auge zusammen
-                grid[6 + CrabSprites.Pad, 7 + CrabSprites.Pad] = grid[13 + CrabSprites.Pad, 7 + CrabSprites.Pad] = 'O';
+            foreach (int eye in new[] { 6 + CrabSprites.Pad, 13 + CrabSprites.Pad }) // Augen einen Pixel kleiner, sonst wachsen Braue und Auge zusammen
+                if (_settings.Hat != "brille" && grid[eye, 7 + CrabSprites.Pad] == 'D') grid[eye, 7 + CrabSprites.Pad] = 'O';
             foreach (var (x, y) in new[] { (5, 6), (6, 6), (7, 5), (12, 5), (13, 6), (14, 6), (8, 11), (9, 10), (10, 10), (11, 11) })
-                grid[x + CrabSprites.Pad, y + CrabSprites.Pad] = 'D';
+                if (grid[x + CrabSprites.Pad, y + CrabSprites.Pad] == 'O') grid[x + CrabSprites.Pad, y + CrabSprites.Pad] = 'D'; // nie übers Zubehör malen
         }
         _preview.Source = SpriteRenderer.Create(grid, PetColors.Palette(_settings.Color));
     }
@@ -616,8 +629,18 @@ public sealed class LobbyWindow : Window
     private void BuildHats()
     {
         _hats.Children.Clear();
+        Fill(null, Accessories.All.Where(a => a.Spot == Spot.Hat).Select(a => ((string?)a.Key, a.Label)).Prepend((null, "Keins")));
+        foreach (var (spot, heading) in new[] { (Spot.Top, "Auf dem Kopf"), (Spot.Face, "Gesicht"), (Spot.Body, "Körper") })
+            Fill(heading, Accessories.All.Where(a => a.Spot == spot).Select(a => ((string?)a.Key, a.Label)));
+    }
+
+    private void Fill(string? heading, IEnumerable<(string? Key, string Label)> choices)
+    {
+        if (heading != null) _hats.Children.Add(PixelType.Hint(heading, new Thickness(0, 12, 0, 0)));
+        var tiles = new UniformGrid { Columns = 4 };
+        _hats.Children.Add(tiles);
         var style = (Style)FindResource("PictureChoice");
-        foreach (var (key, label) in new (string? Key, string Label)[] { (null, "Keins"), ("hut", "Zylinder"), ("brille", "Sonnenbrille"), ("schleife", "Schleife") })
+        foreach (var (key, label) in choices)
         {
             var picture = new Image { Source = SpriteRenderer.Create(CrabSprites.Compose(new CrabPose(), key), PetColors.Palette(_settings.Color)) };
             PixelType.SnapPixels(picture, CrabSprites.W, CrabSprites.H, PixelType.Unit(2));
@@ -628,7 +651,8 @@ public sealed class LobbyWindow : Window
             var b = new RadioButton
             {
                 GroupName = "crab-hat", Style = style, Content = stack, IsChecked = key == _settings.Hat,
-                Margin = new Thickness(0, 4, 6, 0),
+                TabIndex = key == _settings.Hat ? 0 : 1, // Tab landet auf dem getragenen Teil, nicht auf "Keins"
+                Margin = new Thickness(0, 4, 2, 0),
             };
             AutomationProperties.SetName(b, "Zubehör " + label);
             b.Checked += (_, _) =>
@@ -640,7 +664,7 @@ public sealed class LobbyWindow : Window
                 DrawPreview();
                 _session.SendProfile();
             };
-            _hats.Children.Add(b);
+            tiles.Children.Add(b);
         }
     }
 

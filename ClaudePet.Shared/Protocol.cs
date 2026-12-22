@@ -110,8 +110,18 @@ public static class Protocol
 
     public static readonly string[] Colors = { "orange", "blue", "pink", "green", "purple", "yellow", "red", "teal", "white", "gray" };
 
-    /// <summary>Zubehör: Zylinder, Sonnenbrille, Schleife. Ältere Apps kennen es nicht und zeigen die Krabbe ohne.</summary>
-    public static readonly string[] Hats = { "hut", "brille", "schleife" };
+    /// <summary>
+    /// Zubehör; gezeichnet wird es in Accessories (Client). Ältere Apps zeigen Unbekanntes als Krabbe ohne,
+    /// ein älterer Server streicht es für alle: neues Zubehör braucht auch dort die neue Fassung.
+    /// </summary>
+    public static readonly string[] Hats =
+    {
+        "hut", "kapitaen", "pirat", "krone", "koch", "zauberer", "cowboy", "stroh", "muetze", "kappe", "propeller",
+        "wikinger", "nikolaus", "helm", "doktor", "party", "schleife", "blume", "kranz", "seestern", "muschel",
+        "koralle", "ente", "spross", "pilz", "spiegelei", "katze", "hase", "teufel", "engel", "kopfhoerer", "brille",
+        "rund", "herz", "kino", "taucher", "monokel", "klappe", "schnurrbart", "rauschebart", "clown", "schal",
+        "halstuch", "fliege", "krawatte", "medaille", "perlen", "ring", "bast",
+    };
 
     /// <summary>Aktionen für fremde Krabben (Streicheln und Zwicken haben eigene Nachrichten); der Server leitet nur diese weiter.</summary>
     public static readonly string[] Interactions = { "highfive", "hug", "tickle", "dance" };

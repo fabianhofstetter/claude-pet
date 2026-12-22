@@ -33,6 +33,17 @@ public static class PetColors
             ['H'] = Hex("#FF5C82"),
             ['Z'] = Hex("#8FA8FF"),
             ['T'] = Hex("#3A3547"), // Zylinder
+            // Zubehör: Großbuchstabe = Farbe, Kleinbuchstabe = ihre dunkle Kante
+            ['W'] = Hex("#FBF8F1"), ['w'] = Hex("#AEB4C2"),
+            ['G'] = Hex("#FFD23F"), ['g'] = Hex("#A8690F"),
+            ['R'] = Hex("#D42F3C"), ['r'] = Hex("#861A28"),
+            ['B'] = Hex("#3569D4"), ['b'] = Hex("#1F3F8A"),
+            ['L'] = Hex("#4FA84B"), ['l'] = Hex("#27602F"),
+            ['V'] = Hex("#7A45C9"), ['v'] = Hex("#452480"),
+            ['N'] = Hex("#9A5F33"), ['n'] = Hex("#54301A"),
+            ['Y'] = Hex("#EBCB82"), ['y'] = Hex("#B58A3C"),
+            ['C'] = Hex("#7FD9F2"),
+            ['Q'] = Hex("#F0802A"),
             ['K'] = Hex("#2B1F1A"), // Kontur: dunkles Braun, hält die Silhouette auf jedem Hintergrund
         };
     }
