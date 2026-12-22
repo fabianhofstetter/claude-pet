@@ -274,6 +274,9 @@ try {
   Check "the window shows the key" ((Find "Schl*ssel" "Edit").GetCurrentPattern($value).Current.Value -eq "test-key")
   (Find "Server-Adresse" "Edit").GetCurrentPattern($value).SetValue("ws://localhost:5098/ws")
   Check "another address clears it" ((Find "Schl*ssel" "Edit").GetCurrentPattern($value).Current.Value -eq "")
+  (Find "Schl*ssel" "Edit").GetCurrentPattern($value).SetValue(" own-key ")
+  Check "click 'Speichern'" (Click "Speichern")
+  Check "a typed key is saved with its address" ((Saved).ServerKey -eq "own-key" -and (Saved).ServerUrl -eq "ws://localhost:5098/ws")
 }
 catch { "ABORTED: $_"; $fail++ } # sonst meldete ein abgebrochener Lauf "All OK"
 finally {
