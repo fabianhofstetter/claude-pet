@@ -243,6 +243,37 @@ try {
   Check "the picker is open" ($null -ne (Find "Zubeh*r Zylinder" "RadioButton"))
   Check "click 'Fertig'" (Click "Fertig")
   Check "the window is closed" ($null -eq (Find "Dein Name" "Edit" 1))
+
+  # 12. a key for creating lobbies: it belongs to one server and comes with the first join
+  Start-Pet @{ ServerUrl = "ws://localhost:5098/ws"; ServerKey = "alt" } "claudepet:http://localhost:5099/j/$c2"
+  Check "join on another server without a key" ((Menu @("Einladung annehmen")) -and (InLobby $c2))
+  Check "the old server's key is gone" ((Saved).ServerUrl -eq "ws://localhost:5099/ws" -and -not (Saved).ServerKey)
+
+  Stop-Process -Id $srv.Id -Force; $srv.WaitForExit(5000) | Out-Null
+  $env:CREATE_KEY = "test-key"
+  $srv = Start-Process dotnet -ArgumentList "`"$server`"" -PassThru -WindowStyle Hidden
+  $env:CREATE_KEY = $null
+  Start-Sleep -Seconds 3
+  $c3 = (Ask '{"type":"create","name":"Host","key":"test-key"}').code
+  Start-Pet @{ ServerUrl = "ws://localhost:5099/ws" }
+  Check "menu 'Freunde einladen' (no key)" (Menu @("Freunde einladen"))
+  Check "says who may create" ($null -ne (Find "*schon einmal eingeladen*"))
+  Check "nothing created" (-not (Saved).LastLobbyCode)
+  Start-Pet @{ ServerUrl = "ws://localhost:5099/ws" } "claudepet:http://localhost:5099/j/$c3"
+  Check "join with an invite" ((Menu @("Einladung annehmen")) -and (InLobby $c3))
+  Check "the key is saved" ((Saved).ServerKey -eq "test-key")
+  Check "leave" ((Menu @("Lobby", "Lobby-Fenster*")) -and (Click "Lobby verlassen"))
+  Set-Clipboard "nichts"
+  Check "menu 'Freunde einladen' (with key)" (Menu @("Freunde einladen"))
+  Start-Sleep -Seconds 2
+  $new = (Saved).LastLobbyCode
+  Check "created an own lobby: $new" ($new.Length -eq 6 -and $new -ne $c3)
+  Check "the link does not contain the key: $(Clip)" ((Clip) -like "*/j/$new*" -and (Clip) -notlike "*test-key*")
+  Check "menu 'Eigener Server'" (Menu @("Eigener Server*"))
+  $value = [System.Windows.Automation.ValuePattern]::Pattern
+  Check "the window shows the key" ((Find "Schl*ssel" "Edit").GetCurrentPattern($value).Current.Value -eq "test-key")
+  (Find "Server-Adresse" "Edit").GetCurrentPattern($value).SetValue("ws://localhost:5098/ws")
+  Check "another address clears it" ((Find "Schl*ssel" "Edit").GetCurrentPattern($value).Current.Value -eq "")
 }
 catch { "ABORTED: $_"; $fail++ } # sonst meldete ein abgebrochener Lauf "All OK"
 finally {

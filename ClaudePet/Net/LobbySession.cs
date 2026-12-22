@@ -98,7 +98,7 @@ public sealed class LobbySession
     public Task CreateAsync()
     {
         _creating = true;
-        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat });
+        return RunAsync(new NetMessage { Type = MessageTypes.Create, Name = _settings.Name, Color = _settings.Color, Hat = _settings.Hat, Key = _settings.ServerKey });
     }
 
     private Action? _whenGathered; // "Freunde einladen" wartet auf die Lobby
@@ -388,10 +388,13 @@ public sealed class LobbySession
                 if (_pendingServer != null)
                 {
                     // Der Beitritt hat geklappt: erst jetzt gilt die Adresse aus der Einladung als eigene.
+                    if (!string.Equals(_settings.ServerUrl, _pendingServer, StringComparison.OrdinalIgnoreCase)) _settings.ServerKey = null; // gehört zum alten Server
                     _settings.ServerUrl = _pendingServer;
                     _settings.Save();
                     _pendingServer = null;
                 }
+                // Nach einem Wiederverbinden kann inzwischen ein anderer Server eingetragen sein: dort hat der Schlüssel nichts verloren.
+                if (m.Key != null && string.Equals(_connectedUrl, _settings.ServerUrl, StringComparison.OrdinalIgnoreCase)) _settings.ServerKey = m.Key;
                 RememberLobby();
                 foreach (var p in m.Players ?? new()) { _seen.Add(p.Name); AddRemote(p); }
                 Changed?.Invoke();

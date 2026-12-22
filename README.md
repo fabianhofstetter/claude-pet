@@ -71,7 +71,7 @@ Ist der Server gerade nicht erreichbar, sagt die Krabbe oder das Lobby-Fenster d
 - Der **Zähler** ist ein eigener Schalter: Er zeigt sich nur nach einer längeren Tipp-Pause, höchstens alle 20 Sekunden.
 - In einer Lobby sehen Freunde standardmäßig **nicht**, wann du tippst. Erlauben kannst du das in der Lobby oder unter **Tippen**.
 - **Zwischenablage:** Gelesen wird sie nur, wenn du im Lobby-Fenster auf **Link einfügen** klickst. **Freunde einladen** legt den Link hinein.
-- **Einladungslinks:** Damit man sie anklicken kann, trägt sich die App beim Start für `claudepet:`-Links ein (nur für deinen Windows-Benutzer, Registry `HKCU\Software\Classes\claudepet`). Lädst du die Krabbe über eine Einladungsseite, vermerkt dein Browser den Link in der Herkunftsmarke der Datei (`Zone.Identifier`); die App liest beim Start nur diese Marke an ihrer eigenen exe und fragt, bis du geantwortet hast. An GitHub geht der Link dabei nicht. Die Seite merkt sich nur in deinem Browser, dass du die Krabbe schon hast. Code und Server-Adresse der letzten Lobby stehen in der Einstellungsdatei, damit die Krabbe nach einem Neustart fragen kann, ebenso die erledigte Einladung aus dem Download, damit sie nicht noch einmal fragt.
+- **Einladungslinks:** Damit man sie anklicken kann, trägt sich die App beim Start für `claudepet:`-Links ein (nur für deinen Windows-Benutzer, Registry `HKCU\Software\Classes\claudepet`). Lädst du die Krabbe über eine Einladungsseite, vermerkt dein Browser den Link in der Herkunftsmarke der Datei (`Zone.Identifier`); die App liest beim Start nur diese Marke an ihrer eigenen exe und fragt, bis du geantwortet hast. An GitHub geht der Link dabei nicht. Die Seite merkt sich nur in deinem Browser, dass du die Krabbe schon hast. Code und Server-Adresse der letzten Lobby stehen in der Einstellungsdatei, damit die Krabbe nach einem Neustart fragen kann, ebenso die erledigte Einladung aus dem Download, damit sie nicht noch einmal fragt. Verlangt der Server zum Öffnen einer Lobby einen Schlüssel, merkt sich die App auch den und schickt ihn nur an diesen Server.
 - **Updates:** Beim Start und einmal am Tag fragt die App bei GitHub nach der neuesten Version. GitHub sieht dabei deine IP-Adresse. Abschalten im Menü unter **Nach Updates suchen**.
 
 ## Barrierefreiheit
@@ -92,9 +92,10 @@ Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Al
 - Trag die Adresse im Menü unter **Eigener Server …** ein. Deine Links zeigen dann auf diesen Server, Freunde müssen nichts eintragen.
 - Die Seite hinter dem Link liefert der Server selbst unter `/j/CODE`. Ein Proxy davor muss also außer `/ws` auch `/j/…` durchreichen.
 - Wer über den Link eines anderen Servers beitritt, übernimmt dessen Adresse, sobald der Beitritt klappt.
+- **Nur Eingeladene sollen Lobbys öffnen?** Setz am Server die Umgebungsvariable `CREATE_KEY` auf einen langen Zufallswert (PowerShell: `[guid]::NewGuid().ToString("N")`) und trag ihn unter **Eigener Server …** als **Schlüssel** ein. Wer einmal über einen Link beitritt, bekommt ihn automatisch und kann danach selbst einladen, auch über einen weitergeleiteten Link. Einzelne Leute aussperren geht nicht: Ein neuer Schlüssel gilt für alle, und sie brauchen dann wieder einen Link.
 - Zeigt die Adresse auf `localhost`, warnt das Lobby-Fenster, denn so kommen Freunde nicht hinein. Zum lokalen Testen: `ws://localhost:5080/ws`.
 
-**Grenzen gegen Überlastung** (der Server ist ohne Anmeldung offen):
+**Grenzen gegen Überlastung** (beitreten geht ohne Anmeldung, ohne `CREATE_KEY` auch Lobbys öffnen):
 
 | Grenze | Wert |
 |---|---|
@@ -102,7 +103,7 @@ Der Server läuft auf Port 5080 (änderbar mit der Umgebungsvariable `PORT`). Al
 | Verbindungen insgesamt | 200 |
 | Lobbys (eine leere bleibt 24 Stunden; ist der Server voll, weicht die am längsten leere sofort) | 100 |
 | Nachrichten je Verbindung | 40 pro Sekunde |
-| Beitrittsversuche je Anschluss | 20 pro Minute |
+| Beitrittsversuche je Anschluss (mit `CREATE_KEY` zählt auch jedes Öffnen einer Lobby) | 20 pro Minute |
 
 Hinter einem Proxy auf demselben Rechner oder im lokalen Netz (Tailscale Funnel, Docker) zählt die Adresse aus `X-Forwarded-For`. Prüfen lässt sich das mit `ClaudePet.Server/limits-test.ps1`.
 
@@ -125,7 +126,7 @@ Eine zweite Instanz mit eigenen Einstellungen, etwa um die Lobby zu testen:
 dotnet run --project ClaudePet -- --profile 2
 ```
 
-Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`, `invite-test.ps1`.
+Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`, `invite-test.ps1` und, mit gesetztem `CREATE_KEY`, `create-key-test.ps1`.
 
 Einladungen mit der echten App (Debug-Builds von App und Server): `ClaudePet/link-test.ps1`, `lobby-back-test.ps1`, `invite-friends-test.ps1`; das Link-Format allein: `dotnet run --file tests/InviteTests.cs`. Zubehör (Zeichnungen passen ins Raster und zur Liste im Protokoll): `dotnet run --file tests/AccessoryTests.cs`.
 
@@ -152,4 +153,4 @@ Releases are built from this repository by GitHub Actions (`.github/workflows/re
 - Committers and reviewers: [fabianhofstetter](https://github.com/fabianhofstetter)
 - Approvers: [fabianhofstetter](https://github.com/fabianhofstetter)
 
-**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to, with one exception: When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”. Apart from that, only when you create or join a lobby does it connect to the lobby server you chose or the one named in an invitation you accepted, and it sends your crab's name, colour, position and what you type into the lobby chat. Whether you are typing is shared only if you turn that on; which keys you press is never sent. The program reads the clipboard only when you click “Link einfügen” in the lobby window, to find an invitation link; the clipboard content is neither stored nor sent anywhere. At startup it reads the download mark (`Zone.Identifier`) that your browser attached to the program's own exe, only to find the invitation link of the page you downloaded it from; it asks before joining. Release builds register the `claudepet:` link type for your Windows user so that invitation links can open the app.
+**Privacy:** This program does not transfer any information to other networked systems unless the user asks it to, with one exception: When it starts and once a day it asks GitHub for the latest Claude Pet release (GitHub sees your IP address); you can turn this off in the menu under “Nach Updates suchen”. Apart from that, only when you create or join a lobby does it connect to the lobby server you chose or the one named in an invitation you accepted, and it sends your crab's name, colour, position and what you type into the lobby chat. If that server requires a key for creating lobbies, the app stores the key it receives when you join and sends it back only to that server. Whether you are typing is shared only if you turn that on; which keys you press is never sent. The program reads the clipboard only when you click “Link einfügen” in the lobby window, to find an invitation link; the clipboard content is neither stored nor sent anywhere. At startup it reads the download mark (`Zone.Identifier`) that your browser attached to the program's own exe, only to find the invitation link of the page you downloaded it from; it asks before joining. Release builds register the `claudepet:` link type for your Windows user so that invitation links can open the app.

@@ -21,6 +21,8 @@ public sealed class AppSettings
     /// So landen nur eingeladene Freunde auf einem privaten Server, nicht jeder, der die App lädt.
     /// </summary>
     public string ServerUrl { get; set; } = "";
+    /// <summary>Schlüssel zum Erstellen von Lobbys, gehört immer zu <see cref="ServerUrl"/>; null = keiner. Kommt mit dem ersten Beitritt.</summary>
+    public string? ServerKey { get; set; }
     /// <summary>Die Lobby, in der man zuletzt war: nach einem Neustart fragt die Krabbe, ob sie zurück soll. Leer nach "Lobby verlassen".</summary>
     public string LastLobbyCode { get; set; } = "";
     public string LastLobbyServer { get; set; } = "";

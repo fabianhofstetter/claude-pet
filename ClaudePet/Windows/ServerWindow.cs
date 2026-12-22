@@ -48,6 +48,12 @@ public sealed class ServerWindow : Window
         root.Children.Add(error);
         box.TextChanged += (_, _) => error.Visibility = Visibility.Collapsed;
 
+        var key = new TextBox { Text = settings.ServerKey ?? "" };
+        AutomationProperties.SetName(key, "Schlüssel");
+        root.Children.Add(PixelType.Label("Schlüssel (falls der Server einen verlangt)", new Thickness(0, 14, 0, 4)));
+        root.Children.Add(key);
+        box.TextChanged += (_, _) => key.Clear(); // er gehört zur alten Adresse
+
         var save = new Button { Content = invite != null ? "Speichern und einladen" : "Speichern", Style = (Style)FindResource("PrimaryButton"), IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         save.Click += (_, _) =>
         {
@@ -61,6 +67,7 @@ public sealed class ServerWindow : Window
                 return;
             }
             settings.ServerUrl = url;
+            settings.ServerKey = key.Text.Trim() is { Length: > 0 } k ? k : null;
             settings.Save();
             Close();
             if (url.Length > 0) invite?.Invoke();
