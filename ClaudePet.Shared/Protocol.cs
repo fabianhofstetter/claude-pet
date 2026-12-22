@@ -70,6 +70,11 @@ public sealed class NetMessage
     public string? Rejoin { get; set; }
     /// <summary>Beim Erstellen: die Lobby steht in der Liste offener Lobbys, jeder kann beitreten.</summary>
     public bool Public { get; set; }
+    /// <summary>
+    /// Schlüssel zum Erstellen, falls der Server einen verlangt: kommt mit "joined" und geht in "create" zurück.
+    /// Bewusst nicht in der Adresse: die steht in Logs und Einladungen.
+    /// </summary>
+    public string? Key { get; set; }
     public List<LobbyInfo>? Lobbies { get; set; }
 }
 

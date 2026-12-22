@@ -12,7 +12,11 @@ var app = builder.Build();
 // Mit Timeout: Antwortet eine Verbindung nicht mehr auf Pings (Laptop zu, WLAN weg), fliegt sie raus, statt als stehende Krabbe zu bleiben.
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(20) });
 
-var lobbies = new LobbyManager(app.Logger);
+// Gesetzt: neue Lobbys öffnet nur, wer den Schlüssel hat. Freunde bekommen ihn beim ersten Beitritt, ohne etwas einzutippen.
+var createKey = Environment.GetEnvironmentVariable("CREATE_KEY")?.Trim();
+if (createKey is "") createKey = null;
+app.Logger.LogInformation("Lobbys erstellen: {Mode}", createKey == null ? "offen für alle (CREATE_KEY ist nicht gesetzt)" : "nur mit Schlüssel");
+var lobbies = new LobbyManager(app.Logger, createKey);
 var gate = new ConnectionGate();
 
 app.MapGet("/", () => $"Claude Pet Server läuft – {lobbies.LobbyCount} Lobby(s) offen.");
@@ -267,7 +271,13 @@ sealed class LobbyManager
     private readonly ILogger _log;
     private readonly JoinThrottle _joins = new();
 
-    public LobbyManager(ILogger log) => _log = log;
+    private readonly string? _createKey;
+
+    public LobbyManager(ILogger log, string? createKey)
+    {
+        _log = log;
+        _createKey = createKey;
+    }
 
     public int LobbyCount { get { lock (_gate) { Sweep(); return _lobbies.Count; } } }
 
@@ -308,8 +318,23 @@ sealed class LobbyManager
         }
     }
 
+    /// <returns>null = darf erstellen, sonst der Grund für die App.</returns>
+    private string? RefuseCreate(Client c, NetMessage m)
+    {
+        if (_createKey == null) return null;
+        if (!_joins.Allow(c.Ip)) return "Zu viele Versuche. Warte eine Minute und versuch es dann nochmal.";
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(m.Key ?? ""), Encoding.UTF8.GetBytes(_createKey))
+            ? null
+            : "Neue Lobbys kann hier nur öffnen, wer schon einmal eingeladen war. Lass dir einen Link schicken und tritt einmal bei. Hilft das nicht, such im Menü nach Updates.";
+    }
+
     private async Task CreateAsync(Client c, NetMessage m)
     {
+        if (RefuseCreate(c, m) is { } refusal) // vor dem Verlassen: wer abgelehnt wird, bleibt in seiner Lobby
+        {
+            await c.SendAsync(new NetMessage { Type = MessageTypes.Error, Text = refusal });
+            return;
+        }
         await LeaveAsync(c);
         c.Name = Protocol.SanitizeName(m.Name);
         c.Color = Protocol.SanitizeColor(m.Color);
@@ -400,6 +425,7 @@ sealed class LobbyManager
         {
             Type = MessageTypes.Joined, Code = lobby.Code, Id = c.Id, Rejoin = c.RejoinKey,
             Players = others.Select(o => o.Info).ToList(),
+            Key = lobby.Public ? null : _createKey, // offene Lobbys kann jeder abfragen: dort bekäme ihn auch, wer nie eingeladen war
         });
         var announce = new NetMessage { Type = MessageTypes.PlayerJoined, Id = c.Id, Name = c.Name, Color = c.Color, Hat = c.Hat };
         foreach (var o in others) await o.SendAsync(announce);
