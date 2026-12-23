@@ -12,7 +12,7 @@ namespace ClaudePet.Windows;
 /// <summary>Die eigene Krabbe: läuft herum, lässt sich streicheln, reagiert aufs Tippen, kann hochgehoben werden.</summary>
 public sealed partial class LocalPetWindow : PetWindow
 {
-    private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing, Dance }
+    private enum State { Idle, Walk, Petted, Sleep, Held, Falling, Landing, Dance, Float, Climb, Hang, Tag }
 
     // Rundgang beim ersten Start: die Krabbe sagt, was man mit ihr machen kann, und wartet jeweils, bis man es probiert hat.
     private enum Tour { Off, Stroke, Color, Lift, Typing, Menu, Done }
@@ -120,7 +120,7 @@ public sealed partial class LocalPetWindow : PetWindow
         _session.PlacedBy += (name, x, y) =>
         {
             // Wer sie gerade selbst hält oder ihr Menü offen hat, behält sie; eine offene Frage wandert nicht unter der Maus weg.
-            if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen) return;
+            if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || _state == State.Tag) return;
             var wa = Area;
             _x = wa.Left + x * Math.Max(0, wa.Width - CrabWidth);
             _lift = y * wa.Height;
@@ -134,7 +134,7 @@ public sealed partial class LocalPetWindow : PetWindow
             // Dieselben Ausnahmen wie beim Umsetzen, dazu eine Pause: Zwicken soll necken, nicht den Bildschirm zuspammen.
             if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || Now - _lastPoked < 1.5) return;
             _lastPoked = Now;
-            Hop();
+            if (_state != State.Tag) Hop();
             string[] says = { "Au!", "Hey!", "Lass das!", "Aua, {0}!", "Na warte, {0}!", "Das kitzelt!" };
             ShowBubble(string.Format(says[Rnd.Next(says.Length)], name), 2.5);
         };
@@ -143,6 +143,7 @@ public sealed partial class LocalPetWindow : PetWindow
             // Dieselben Ausnahmen und dieselbe Pause wie beim Zwicken: Aktionen sollen necken, nicht den Bildschirm zuspammen.
             if (_pressed || BubbleHoldsPet || Crab.ContextMenu.IsOpen || Now - _lastPoked < 1.5) return;
             _lastPoked = Now;
+            if (_state == State.Tag) return;
             switch (key)
             {
                 case "dance": StartDance(); ShowBubble($"{name} will tanzen!", 3); break;
@@ -276,6 +277,7 @@ public sealed partial class LocalPetWindow : PetWindow
                 // Nicht einschlafen, solange sie etwas fragt oder der Rundgang läuft: schlafend stellt sie keine Frage und zeigt den Ausweg nicht.
                 if (now - _lastInteraction > SleepAfter && _tour == Tour.Off && !BubbleHoldsPet && !(_lobbyWindow?.IsActive ?? false) && !(_helpWindow?.IsActive ?? false))
                     Enter(State.Sleep, double.MaxValue);
+                else if (now < _dizzyUntil && !BubbleHoldsPet) _x += Math.Sin(now * 4) * 70 * dt; // torkelt
                 else if (now > _stateUntil)
                 {
                     if (_settings.Walking && !Calm && !BubbleHoldsPet && Rnd.NextDouble() < 0.7)
@@ -316,20 +318,31 @@ public sealed partial class LocalPetWindow : PetWindow
                 _lift -= _vy * dt;
                 _x += _vx * dt;
                 // Geworfen: prallt von den Bildschirmrändern ab und hüpft beim Aufschlag noch einmal.
-                if ((_x < minX && _vx < 0) || (_x > maxX && _vx > 0)) { _vx = -_vx * 0.6; _facing = Math.Sign(_vx); }
-                if (_lift > wa.Height - CrabHeight && _vy < 0) _vy = 0; // an der Decke
+                _spin += _spinRate * dt;
+                if ((_x < minX && _vx < 0) || (_x > maxX && _vx > 0)) { HitWall(Math.Abs(_vx)); _vx = -_vx * 0.6; _facing = Math.Sign(_vx); }
+                if (_lift > wa.Height - CrabHeight && _vy < 0) { Impact(-_vy); _vy = 0; } // an der Decke
                 if (_lift <= 0)
                 {
                     _lift = 0;
+                    HitFloor(_vy);
                     if (_vy > 900 && !Calm) { _vy = -_vy * 0.35; _vx *= 0.6; break; }
-                    _vy = 0; _vx = 0;
+                    _vy = 0; _vx = 0; _puff = 0;
                     Enter(State.Landing, now + 0.18);
                 }
                 break;
 
             case State.Landing:
-                if (now > _stateUntil) Enter(State.Idle, now + 2);
+                if (now <= _stateUntil) break;
+                if (_lulled) Enter(State.Sleep, double.MaxValue); // in den Schlaf gewiegt
+                else Enter(State.Idle, now + 2);
+                _lulled = false;
+                if (now < _rainbowUntil) StartDance();
                 break;
+
+            case State.Float: FloatFrame(now, dt); break;
+            case State.Climb: ClimbFrame(now, dt, minX); break;
+            case State.Hang: HangFrame(now, dt, minX, maxX); break;
+            case State.Tag: TagFrame(now, dt, minX, maxX); break;
 
             case State.Dance:
                 if (now > _stateUntil) Enter(State.Idle, now + 2);
@@ -339,6 +352,7 @@ public sealed partial class LocalPetWindow : PetWindow
         _x = Math.Clamp(_x, minX, Math.Max(minX, maxX));
         _lift = Math.Clamp(_lift, 0, wa.Height - CrabHeight);
 
+        UpdatePlay(now, dt);
         UpdateTour(now);
         UpdateCounter(now);
         WatchUpdate(now);
@@ -348,7 +362,7 @@ public sealed partial class LocalPetWindow : PetWindow
             if (_helpBadge.Visibility != want) _helpBadge.Visibility = want;
         }
 
-        var basePose = ComputePose(now);
+        var basePose = WithPlay(ComputePose(now), now);
         var pose = WithTyping(basePose, now);
         ShowPose(pose);
         PlaceCrab(_x, _lift);
@@ -563,10 +577,25 @@ public sealed partial class LocalPetWindow : PetWindow
                 p = p with { Eyes = Eyes.Sleep, Cheeks = true, Bob = Calm ? 0 : (int)(now * 0.7) % 2 };
                 break;
             case State.Held:
-                p = p with { Legs = (int)(now * 12) % 2 + 1, Arms = Arms.Up };
+                p = _lulled ? p with { Eyes = Eyes.Sleep, Cheeks = true } : p with { Legs = (int)(now * 12) % 2 + 1, Arms = Arms.Up };
                 break;
             case State.Falling:
-                p = p with { Arms = Arms.Up };
+                p = p with { Arms = Arms.Up, Turn = (int)Math.Floor(_spin) & 3 };
+                break;
+            case State.Float:
+                p = p with { Arms = Arms.Up, Eyes = Eyes.Happy, Cheeks = true };
+                break;
+            case State.Climb:
+                p = p with { Legs = (int)(now * 8) % 2 + 1, Turn = _x < Area.Width / 2 ? 1 : 3 }; // die Füße an der Wand
+                break;
+            case State.Hang:
+                p = p with { Legs = (int)(now * 8) % 2 + 1, Turn = 2, Look = -_hangDir };
+                break;
+            case State.Tag:
+                bool wave = (int)(now * 5) % 2 == 0;
+                p = _lift > 0 ? p with { Arms = Arms.Up, Look = _facing }
+                    : _fleeing ? p with { Legs = (int)(now * 16) % 2 + 1, Look = _facing }
+                    : p with { Eyes = Eyes.Happy, Bob = wave ? 1 : 0, Arms = wave ? Arms.LeftUp : Arms.RightUp }; // ätsch!
                 break;
             case State.Landing:
                 p = p with { Squash = true, Eyes = Eyes.Closed };
@@ -765,7 +794,7 @@ public sealed partial class LocalPetWindow : PetWindow
     private void Hop()
     {
         Interact();
-        _dodging = false;
+        _dodging = _byHand = false;
         _vx = 0;
         if (Calm) return;
         _vy = -Math.Min(700, 900 * PxDip / 5); // bei kleiner Krabbe kleiner
@@ -776,7 +805,7 @@ public sealed partial class LocalPetWindow : PetWindow
     private void StartDance()
     {
         Interact();
-        if (Calm || _state is State.Held or State.Falling) return;
+        if (Calm || Airborne || _state == State.Tag) return;
         _dodging = false;
         Enter(State.Dance, Now + 6);
     }
@@ -786,7 +815,7 @@ public sealed partial class LocalPetWindow : PetWindow
         Interact();
         LastPet = Now;
         if (_tour == Tour.Stroke) NextTourStep(2.5);
-        if (_state is State.Held or State.Falling) return;
+        if (Airborne || _state == State.Tag) return;
         if (_state != State.Petted) Enter(State.Petted, Now + 1.6);
         else _stateUntil = Now + 1.6;
     }
@@ -852,6 +881,12 @@ public sealed partial class LocalPetWindow : PetWindow
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (_state == State.Tag)
+        {
+            Caught(Area.Left, Area.Right - CrabWidth);
+            e.Handled = true;
+            return;
+        }
         _pressed = true;
         _pressPoint = CursorLocal();
         Crab.CaptureMouse();
@@ -874,6 +909,7 @@ public sealed partial class LocalPetWindow : PetWindow
                 if (_tour == Tour.Lift) NextTourStep(3);
                 double crabTop = wa.Bottom - _lift - CrabHeight;
                 _grabOffset = new Point(pos.X - _x, pos.Y - crabTop);
+                DragStarted(caughtInFlight: _state == State.Falling && _lift > 60);
                 Enter(State.Held, double.MaxValue);
             }
             if (_dragging)
@@ -891,6 +927,7 @@ public sealed partial class LocalPetWindow : PetWindow
                 }
                 _lastDragMove = t;
                 PlaceCrab(_x, _lift); // sofort, nicht erst beim nächsten Takt: sonst hängt sie der Maus hinterher
+                Dragged(pos, wa.Left, Math.Max(wa.Left, wa.Right - CrabWidth));
             }
         }
         else
@@ -916,6 +953,7 @@ public sealed partial class LocalPetWindow : PetWindow
         _dragging = false;
         Crab.ReleaseMouseCapture();
         if (wasDragging) DropCrab(thrown: true);
+        else if (_state == State.Float) PopBalloon();
         else Pet();
         e.Handled = true;
     }
@@ -954,6 +992,8 @@ public sealed partial class LocalPetWindow : PetWindow
         _throwVx = _throwVy = 0;
         if (Math.Abs(_vx) > 50) _facing = Math.Sign(_vx);
         RememberHome();
+        _byHand = thrown;
+        if (thrown && ReleasedIntoPlay(Area.Left, Math.Max(Area.Left, Area.Right - CrabWidth))) return;
         if (_lift > 0 || _vy < 0) Enter(State.Falling, double.MaxValue);
         else Enter(State.Landing, Now + 0.18);
     }
@@ -985,6 +1025,7 @@ public sealed partial class LocalPetWindow : PetWindow
             items.Insert(1, MenuEntry.Item("Auf den _anderen Bildschirm", MoveToNextMonitor));
 
         items.Add(MenuEntry.Item("Ausse_hen …", OpenLook));
+        items.Add(PlayMenu());
         items.Add(MenuEntry.Item("_So geht's", OpenHelp));
 
         if (LastBubble != null)
@@ -1125,7 +1166,9 @@ public sealed partial class LocalPetWindow : PetWindow
     {
         if (IsVisible)
         {
+            if (_state == State.Tag) EndTag();
             Hide();
+            foreach (var b in _babies) b.Hide();
             _session.SetHidden(true); // "Verstecken" heißt: der Bildschirm ist frei, auch von den Gästen
             _hiddenAt = Now;
             PauseBubble();
@@ -1145,6 +1188,7 @@ public sealed partial class LocalPetWindow : PetWindow
             _hideTimer?.Stop();
             _hideTimer = null;
             Show(); // ShowActivated = false: nimmt keinen Fokus weg
+            foreach (var b in _babies) b.Show();
             _tray.SetHint(null);
             _session.SetHidden(false);
             _lastInteraction = Now; // sonst schläft sie nach 30 versteckten Minuten sofort wieder ein
@@ -1162,16 +1206,20 @@ public sealed partial class LocalPetWindow : PetWindow
         Application.Current.Shutdown();
     }
 
-    private void OpenHelp()
+    private void OpenHelp() => OpenHelp(secrets: false);
+
+    private void OpenHelp(bool secrets)
     {
         Interact();
         MarkHelpSeen();
         if (_helpWindow is { IsLoaded: true })
         {
+            if (secrets) _helpWindow.ShowSecrets();
             _helpWindow.Activate();
             return;
         }
-        _helpWindow = new HelpWindow(_settings.Color, _settings.ShowTyping, () => StartTour(delay: 1));
+        _helpWindow = new HelpWindow(_settings.Color, _settings.ShowTyping, _settings.Found, () => StartTour(delay: 1));
+        if (secrets) _helpWindow.ShowSecrets();
         Native.ShowCentered(_helpWindow, Monitor); // auf dem Monitor der Krabbe, nicht dort, wo gerade die Maus steht
         _helpWindow.Activate();
     }
@@ -1199,6 +1247,7 @@ public sealed partial class LocalPetWindow : PetWindow
         _settings.Scale = scale;
         _settings.Save();
         ApplyScale(scale);
+        foreach (var b in _babies) b.FitTo(scale);
         _session.ApplyScale(scale);
     }
 

@@ -36,12 +36,18 @@ Neben der Uhr erscheint ein Krabben-Symbol, ggf. unter ^. Es hat dasselbe Menü 
 | Maus 1,5 s auf ihr ruhen lassen | sie macht Platz, damit du anklicken kannst, was darunter liegt |
 | Ziehen | hochheben (sie zappelt); loslassen und sie fällt wieder runter |
 | Schwungvoll ziehen und loslassen | werfen: sie fliegt, prallt von den Rändern ab und hüpft beim Aufschlag |
+| Viermal hart aufprallen lassen (werfen oder in der Hand anklopfen wie ein Ei) | ihr Panzer bekommt Risse und bricht auf: heraus kommt eine Baby-Krabbe. Risse heilen nach 20 s |
+| Baby-Krabbe ziehen oder werfen | sie läuft der großen sonst hinterher (bis zu drei Babys, nur auf deinem Bildschirm, bis zum Beenden) |
 | Auf einen anderen Monitor ziehen | sie wohnt ab dann dort, auch nach einem Neustart |
 | Tippen (irgendwo) | ihre Scheren wackeln abwechselnd, ein Zähler zählt mit |
 | 60 s nichts tun | sie schläft ein (Zzz) |
 | Rechtsklick | ihr Menü (siehe unten) |
 
-**Im Menü:** Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · Aussehen … (Farbe und Zubehör) · So geht's · Freunde einladen · Lobby (in einer Lobby mit Fenster, Etwas sagen und Emote) · Einladung annehmen (solange eine wartet) · Eigener Server … · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
+**Fangen:** Im Menü unter **Spiel und Quatsch** startet *Fangen spielen*. 30 Sekunden lang rennt die Krabbe vor dem Mauszeiger weg, und du klickst sie so oft an, wie du kannst. Mit jedem Mal wird sie schneller; den Rekord merkt sie sich.
+
+**Geheimnisse:** 13 Dinge entdeckt man nur, indem man die Krabbe bewegt. Was dir noch fehlt, steht als Rätsel unter **So geht's** → *Geheimnisse*. Im Ruhig-Modus sind Fangen, Risse und Geheimnisse aus.
+
+**Im Menü:** Spiel und Quatsch (Fangen, Babys ins Nest bringen, Geheimnisse) · Größe · Herumlaufen an/aus · Ruhig (kein Laufen, kein Wippen) · Verstecken (30 Min., auch die Krabben deiner Freunde) · Tippen (Scheren, Zähler) · Aussehen … (Farbe und Zubehör) · So geht's · Freunde einladen · Lobby (in einer Lobby mit Fenster, Etwas sagen und Emote) · Einladung annehmen (solange eine wartet) · Eigener Server … · Letzte Sprechblase nochmal · Auf den anderen Bildschirm · Nach Updates suchen · Beenden
 
 Am Bildschirmrand bleiben Sprechblase und Namensschilder im Bild: die Krabbe rückt dann in ihrem Fenster zur Seite.
 
@@ -129,6 +135,8 @@ dotnet run --project ClaudePet -- --profile 2
 Lasttest der Lobby (lokaler Server auf Port 5099, drei Gast-Krabben, misst CPU und Ziehen): `ClaudePet/bench.ps1`. Server-Checks: `ClaudePet.Server/limits-test.ps1`, `rejoin-test.ps1`, `chat-test.ps1`, `invite-test.ps1` und, mit gesetztem `CREATE_KEY`, `create-key-test.ps1`.
 
 Einladungen mit der echten App (Debug-Builds von App und Server): `ClaudePet/link-test.ps1`, `lobby-back-test.ps1`, `invite-friends-test.ps1`; das Link-Format allein: `dotnet run --file tests/InviteTests.cs`. Zubehör (Zeichnungen passen ins Raster und zur Liste im Protokoll): `dotnet run --file tests/AccessoryTests.cs`.
+
+Bewegungserkennung, Fangen-Regeln und Pose: `dotnet run --file tests/PlayTests.cs`.
 
 Update-Checks: `dotnet run --file tests/UpdaterTests.cs`, und einmal alles echt (zwei Releases bauen, Update anbieten, Neustart, zurück in die Lobby): `ClaudePet/update-test.ps1`, mit `-Corrupt` für einen verfälschten Download.
 

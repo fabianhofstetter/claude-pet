@@ -1,6 +1,6 @@
 namespace ClaudePet.Sprites;
 
-public enum Eyes { Open, Closed, Happy, Sleep }
+public enum Eyes { Open, Closed, Happy, Sleep, Dizzy }
 public enum Arms { Down, Up, LeftUp, RightUp }
 
 /// <summary>Beschreibt, wie die Krabbe in einem Frame aussieht.</summary>
@@ -11,21 +11,28 @@ public record struct CrabPose(
     int Legs = 0,          // 0 = stehen, 1/2 = abwechselnd ein Beinpaar angehoben
     int Look = 0,          // -1 links, 0 geradeaus, 1 rechts
     bool Cheeks = false,   // rosa Bäckchen
-    bool Squash = false)   // plattgedrückt (Landung)
+    bool Squash = false,   // plattgedrückt (Landung)
+    int Cracks = 0,        // 0..3: Risse im Panzer
+    int Turn = 0,          // Vierteldrehungen im Uhrzeigersinn: 2 = kopfüber
+    int Puff = 0)          // 0..3: aufgepumpt
 {
-    /// <summary>Kompakt als int, um es übers Netz zu schicken.</summary>
+    /// <summary>Kompakt als int, um es übers Netz zu schicken. Ältere Apps lesen nur die Bits 0 bis 11: Neues kommt dahinter.</summary>
     public int Encode() =>
+        (Cracks & 3) << 12 | ((int)Eyes >> 2 & 1) << 14 | (Turn & 3) << 15 | (Puff & 3) << 17 |
         (Bob & 3) | ((int)Eyes & 3) << 2 | ((int)Arms & 3) << 4 | (Legs & 3) << 6 |
         ((Look + 1) & 3) << 8 | (Cheeks ? 1 : 0) << 10 | (Squash ? 1 : 0) << 11;
 
     public static CrabPose Decode(int v) => new(
         Bob: Math.Min(v & 3, 1),
-        Eyes: (Eyes)((v >> 2) & 3),
+        Eyes: ((v >> 14) & 1) == 1 ? Eyes.Dizzy : (Eyes)((v >> 2) & 3),
         Arms: (Arms)((v >> 4) & 3),
         Legs: Math.Min((v >> 6) & 3, 2),
         Look: Math.Clamp(((v >> 8) & 3) - 1, -1, 1),
         Cheeks: ((v >> 10) & 1) == 1,
-        Squash: ((v >> 11) & 1) == 1);
+        Squash: ((v >> 11) & 1) == 1,
+        Cracks: (v >> 12) & 3,
+        Turn: (v >> 15) & 3,
+        Puff: (v >> 17) & 3);
 }
 
 /// <summary>
@@ -100,6 +107,11 @@ public static class CrabSprites
             Rect(g, legX[i], by1 + 1, legX[i], bottom, 'O');
         }
 
+        // Risse wie bei einem Ei: im Zickzack quer über den Bauch, jede Stufe verlängert die vorige; am Ende auch hoch zur Stirn.
+        for (int i = 0; i < p.Cracks; i++)
+            foreach (var (cx, cy) in CrackLines[i])
+                if (by0 + cy < by1) Set(g, cx, by0 + cy, 'K');
+
         // Augen
         int ey = by0 + 2;
         foreach (int baseX in new[] { 6, 13 })
@@ -118,6 +130,10 @@ public static class CrabSprites
                     break;
                 case Eyes.Sleep: // nach unten gebogen (‿): unterscheidet sich vom flachen Blinzeln
                     Set(g, ex - 1, ey + 1, 'D'); Set(g, ex, ey + 2, 'D'); Set(g, ex + 1, ey + 1, 'D');
+                    break;
+                case Eyes.Dizzy: // zwei Kreuze
+                    Set(g, ex - 1, ey, 'D'); Set(g, ex + 1, ey, 'D'); Set(g, ex, ey + 1, 'D');
+                    Set(g, ex - 1, ey + 2, 'D'); Set(g, ex + 1, ey + 2, 'D');
                     break;
             }
         }
@@ -149,6 +165,13 @@ public static class CrabSprites
         return g;
     }
 
+    private static readonly (int X, int Y)[][] CrackLines =
+    {
+        new[] { (3, 6), (4, 5), (5, 6), (6, 5), (7, 6) },
+        new[] { (8, 5), (9, 6), (10, 5), (11, 6) },
+        new[] { (12, 5), (13, 6), (14, 5), (15, 6), (16, 5), (10, 4), (9, 3), (10, 2), (9, 1), (10, 0) },
+    };
+
     // Mit Kontur, damit Herzchen und Zzz auch auf hellem Hintergrund und über dem Körper lesbar bleiben.
     public static readonly char[,] Heart = Outline(FromRows(
         ".HH.HH.",
@@ -170,6 +193,39 @@ public static class CrabSprites
         "...Z......",
         "..Z.......",
         ".ZZZZ....."), 1);
+
+    public static readonly char[,] Star = Outline(FromRows(
+        "..G..",
+        ".GGG.",
+        "GGGGG",
+        ".GGG.",
+        ".G.G."), 1);
+
+    /// <summary>Panzersplitter in der Farbe der Krabbe.</summary>
+    public static readonly char[,] Shard = Outline(FromRows(
+        "OO.",
+        "OOO",
+        ".S."), 1);
+
+    public static readonly char[,] Coin = Outline(FromRows(
+        ".GGG.",
+        "GGgGG",
+        "GGgGG",
+        "GGgGG",
+        ".ggg."), 1);
+
+    public static readonly char[,] Seashell = Outline(FromRows(
+        "..Y..",
+        "YWYWY",
+        "YWYWY",
+        ".yYy."), 1);
+
+    public static readonly char[,] Snow = Outline(FromRows(
+        "W.W.W",
+        ".WWW.",
+        "WWCWW",
+        ".WWW.",
+        "W.W.W"), 1);
 
     public static char[,] FromRows(params string[] rows)
     {

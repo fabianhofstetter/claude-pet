@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using ClaudePet.Play;
 using ClaudePet.Sprites;
 
 namespace ClaudePet.Windows;
@@ -23,6 +24,8 @@ public sealed class HelpWindow : Window
             ("Zeiger ruhen lassen", "Ich mache Platz für Klicks"),
             ("Ziehen und loslassen", "Ich falle wieder runter"),
             ("Schwungvoll loslassen", "Ich fliege und pralle ab"),
+            ("Hart aufprallen lassen", "Knack! Mach das ruhig öfter"),
+            ("Fangen spielen", "Menü, „Spiel und Quatsch“"),
         };
         if (Interop.Native.Monitors().Count > 1)
             rows.Add(("Zum anderen Monitor", "Ich wohne jetzt dort"));
@@ -32,7 +35,7 @@ public sealed class HelpWindow : Window
         return rows.ToArray();
     }
 
-    public HelpWindow(string colorKey, bool typingOn, Action replayTour)
+    public HelpWindow(string colorKey, bool typingOn, IReadOnlyList<string> found, Action replayTour)
     {
         var rows = MakeRows(typingOn);
         Title = "Claude Pet – So geht's";
@@ -92,6 +95,14 @@ public sealed class HelpWindow : Window
             "Auch im Symbol neben der Uhr (ggf. unter ^, per Tastatur: Windows-Taste + B). Ein Klick darauf holt mich aus dem Versteck.");
         Section(root, "Was ziehe ich an?",
             $"Rechtsklick, dann „Aussehen …“: {PetColors.All.Count()} Farben und {Accessories.All.Length} Hüte, Brillen und mehr.");
+        // Gefundenes mit Anleitung, der Rest als Rätsel: verraten wird nichts, was man noch entdecken kann.
+        _secrets = Fold(root, $"Geheimnisse ({Secrets.All.Count(s => found.Contains(s.Key))} von {Secrets.All.Length})", new ScrollViewer
+        {
+            // Dreizehn Zeilen sprengen kleine Bildschirme: die Liste rollt für sich, die Knöpfe darunter bleiben erreichbar.
+            MaxHeight = PixelType.Scaled(190), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true,
+            Content = Bullets(Secrets.All.OrderByDescending(s => found.Contains(s.Key))
+                .Select(s => found.Contains(s.Key) ? $"{s.Name}: {s.How}" : $"???: {s.Riddle}").ToArray()),
+        });
         Fold(root, "Lobby", Bullets(
             "Eure Krabben laufen gegenseitig über eure Bildschirme. Mit „Freunde einladen“ kopiere ich dir einen Link zum Verschicken. Hast du selbst einen bekommen, klick ihn an, dann frage ich, ob du beitreten willst.",
             "Fremde Krabben kannst du streicheln, ziehen oder mit Doppelklick zwicken. Rechtsklick auf sie zeigt mehr, etwa High-Five oder Umarmen.",
@@ -133,8 +144,16 @@ public sealed class HelpWindow : Window
         return list;
     }
 
-    private static void Fold(Panel parent, string heading, UIElement body) =>
-        parent.Children.Add(new Expander { Header = heading, Content = body, Margin = new Thickness(0, 10, 0, 0) });
+    private readonly Expander _secrets;
+
+    public void ShowSecrets() => _secrets.IsExpanded = true;
+
+    private static Expander Fold(Panel parent, string heading, UIElement body)
+    {
+        var fold = new Expander { Header = heading, Content = body, Margin = new Thickness(0, 10, 0, 0) };
+        parent.Children.Add(fold);
+        return fold;
+    }
 
     private static void AddHeading(Panel parent, string heading, UIElement body)
     {

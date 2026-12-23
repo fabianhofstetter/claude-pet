@@ -197,6 +197,7 @@ public class PetWindow : Window
         Canvas.SetLeft(Crab, _crabInWin);
         Canvas.SetTop(Crab, Height - CrabHeight);
         _lastLeft = _lastTop = double.NaN;
+        _lastPose = null; // Drehen und Aufpumpen rechnen mit der neuen Pixelgröße
         LayoutOverlays();
     }
 
@@ -309,6 +310,21 @@ public class PetWindow : Window
         if (_lastPose == p) return;
         _lastPose = p;
         SpriteRenderer.RenderInto(_bmp, CrabSprites.Compose(p, _hat), _palette);
+        Crab.RenderTransform = TransformOf(p);
+    }
+
+    /// <summary>Vierteldrehung und Aufpumpen, beides in ganzen Bildschirm-Pixeln: sonst werden die Pixel der Krabbe weich oder ungleich breit.</summary>
+    private Transform TransformOf(CrabPose p)
+    {
+        if (p.Turn == 0 && p.Puff == 0) return Transform.Identity;
+        var m = Matrix.Identity;
+        double pxDevice = Math.Round(PxDip * Dpi), puff = Math.Round(pxDevice * (1 + 0.13 * p.Puff)) / pxDevice;
+        m.ScaleAt(puff, puff, CrabWidth / 2, CrabHeight); // wächst nach oben, die Füße bleiben am Boden
+        m.RotateAt(90 * p.Turn, CrabWidth / 2, CrabHeight / 2);
+        // Quer ist sie höher als breit: hochrücken, damit unten nichts abgeschnitten wird, und mit den Füßen an die Wand.
+        double gap = (CrabWidth - CrabHeight) / 2;
+        if (p.Turn % 2 == 1) m.Translate(p.Turn == 1 ? -gap : gap, -gap);
+        return new MatrixTransform(m);
     }
 
     /// <summary>Setzt das Fenster so, dass die Krabbe bei crabLeft steht, um lift DIP über dem Boden (beides relativ zum Monitor).</summary>
@@ -564,17 +580,26 @@ public class PetWindow : Window
         }
     }
 
-    public void SpawnHeart() => Spawn(_heartBmp ??= Freeze(CrabSprites.Heart), -45, 1.3);
-    public void SpawnZ() => Spawn(_zBmp ??= Freeze(CrabSprites.Zzz), -22, 2.2);
+    public void SpawnHeart() => Spawn(_heartBmp ??= Freeze(CrabSprites.Heart), Drift, -45, 1.3);
+    public void SpawnZ() => Spawn(_zBmp ??= Freeze(CrabSprites.Zzz), Drift, -22, 2.2);
 
-    private static BitmapSource Freeze(char[,] grid)
+    private double Drift => (Rnd.NextDouble() - 0.5) * 30;
+
+    /// <summary>Sprudelt aus der Krabbe hoch und fällt wieder: Splitter, Sterne, Tascheninhalt.</summary>
+    protected void Burst(char[,] sprite, int count)
     {
-        var bmp = SpriteRenderer.Create(grid, PetColors.Palette("orange"));
+        var bmp = Freeze(sprite, ColorKey);
+        for (int i = 0; i < count; i++) Spawn(bmp, (Rnd.NextDouble() - 0.5) * 260, -120 - Rnd.NextDouble() * 140, 1.1, gravity: 500);
+    }
+
+    private static BitmapSource Freeze(char[,] grid, string color = "orange")
+    {
+        var bmp = SpriteRenderer.Create(grid, PetColors.Palette(color));
         bmp.Freeze();
         return bmp;
     }
 
-    private void Spawn(BitmapSource src, double vy, double life)
+    private void Spawn(BitmapSource src, double vx, double vy, double life, double gravity = 0)
     {
         double px = Math.Max(2, Math.Round(PixelScale * 0.7 * Dpi, MidpointRounding.AwayFromZero)) / Dpi;
         var img = new Image
@@ -590,8 +615,9 @@ public class PetWindow : Window
             Img = img,
             X = CrabCenterInWindow - img.Width / 2 + (Rnd.NextDouble() - 0.5) * CrabWidth * 0.6,
             Y = Height - CrabHeight + 3 * PxDip - img.Height,
-            Vx = (Rnd.NextDouble() - 0.5) * 30,
+            Vx = vx,
             Vy = vy,
+            Gravity = gravity,
             Life = life,
             MaxLife = life,
             Px = px,
@@ -614,6 +640,7 @@ public class PetWindow : Window
                 _particles.RemoveAt(i);
                 continue;
             }
+            p.Vy += p.Gravity * dt;
             p.X += p.Vx * dt;
             p.Y += p.Vy * dt;
             // In ganzen Partikel-Pixeln und vier Stufen: jede Änderung malt das ganze durchsichtige Fenster neu, so nur ein paar Mal je Sekunde.
@@ -638,6 +665,6 @@ public class PetWindow : Window
     private sealed class Particle
     {
         public Image Img = null!;
-        public double X, Y, Vx, Vy, Life, MaxLife, Px;
+        public double X, Y, Vx, Vy, Gravity, Life, MaxLife, Px;
     }
 }

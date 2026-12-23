@@ -291,7 +291,15 @@ public static class Accessories
             "L.LL.LL.LL.LL."),
     };
 
-    private static readonly Dictionary<string, Accessory> ByKey = All.ToDictionary(a => a.Key);
+    /// <summary>Trägt nur ein frisch geschlüpftes Baby: steht weder in der Auswahl noch in Protocol.Hats.</summary>
+    public const string EggShell = "eierschale";
+
+    private static readonly Dictionary<string, Accessory> ByKey = All.Append(New(EggShell, "Eierschale", Spot.Top, 4, -4,
+            "....WWWW....",
+            "..WWWWWWWw..",
+            ".WWWWWWWWWw.",
+            "WWwWWWwWWWww",
+            "w.wW.w.wW.ww")).ToDictionary(a => a.Key);
 
     /// <summary>null bei "keins" und bei Schlüsseln, die diese Version nicht kennt.</summary>
     public static Accessory? Find(string? key) => key == null ? null : ByKey.GetValueOrDefault(key);

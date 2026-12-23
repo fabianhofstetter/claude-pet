@@ -31,7 +31,7 @@ public sealed partial class LocalPetWindow
         if (_update is not { } update || update.Version == _askedVersion || _updating) return;
         // Gerade ungelegen (Rundgang, andere Blase, Menü, versteckt, in der Hand oder in der Luft): beim nächsten Takt nochmal.
         if (_session.Busy || _tour != Tour.Off || _typingUndecided || BubbleBusy || !IsVisible || Crab.ContextMenu.IsOpen
-            || _pressed || _state is State.Held or State.Falling) return;
+            || _pressed || Airborne || _state == State.Tag) return;
         _askedVersion = update.Version;
         Interact();
         _updateQuestion = answer => { if (answer == true) _ = UpdateAsync(); };

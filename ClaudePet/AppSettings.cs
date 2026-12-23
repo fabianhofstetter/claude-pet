@@ -56,6 +56,10 @@ public sealed class AppSettings
     public string Monitor { get; set; } = "";
     public double MonitorX { get; set; } = 0.75;
 
+    /// <summary>Entdeckte Geheimnisse (Schlüssel aus Play.Secrets) und der Rekord im Fangen.</summary>
+    public List<string> Found { get; set; } = new();
+    public int TagRecord { get; set; }
+
     /// <summary>Beim Start und einmal am Tag bei GitHub nach einer neuen Version fragen.</summary>
     public bool CheckUpdates { get; set; } = true;
 
@@ -98,6 +102,7 @@ public sealed class AppSettings
         if (s.Scale is not (3 or 5 or 7)) s.Scale = 5;
         s.Hat = ClaudePet.Shared.Protocol.SanitizeHat(s.Hat);
         s.ServerUrl = (s.ServerUrl ?? "").Trim();
+        s.Found ??= new();
         s._path = path;
         s.Profile = profile;
         return s;
